@@ -849,7 +849,7 @@
                 }
 
                 const items = [...row.items].sort((a, b) => (a.installmentInfo?.current || 0) - (b.installmentInfo?.current || 0));
-                const first = items;
+                const first = items.at(0);
                 const last = items[items.length - 1];
                 const totalInst = first.installmentInfo.total;
                 const isExpanded = expandedGroups.has(row.groupKey);

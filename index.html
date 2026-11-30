@@ -269,11 +269,14 @@
             el.textContent = text;
             el.className = 'sync-status' + (syncing ? ' syncing' : '');
         }
-        async function initFromCloud(silent = false) {
+        function initFromCloud(silent = false) {
             if (!silent) setSyncBadge('⏳ 正在從試算表同步...', true);
-            try {
-                const res = await fetch(`${GAS_API_URL}?action=load&t=${Date.now()}`);
-                const data = await res.json();
+            const cbName = 'gas_cb_' + Date.now();
+            const script = document.createElement('script');
+
+            window[cbName] = function(data) {
+                delete window[cbName];
+                script.remove();
                 if (data) {
                     if (Array.isArray(data.accounts) && data.accounts.length >= 5) accounts = data.accounts;
                     if (Array.isArray(data.categories) && data.categories.length > 0) categories = data.categories;
@@ -290,12 +293,19 @@
                     renderSplitCheckboxes();
                     renderAll();
                 }
-            } catch (err) {
+            };
+
+            script.onerror = function() {
+                delete window[cbName];
+                script.remove();
                 const hint = document.getElementById('loginSyncHint');
                 if (hint) hint.textContent = '⚠️ 雲端連線異常，請重新整理網頁';
                 setSyncBadge('⚠️ 同步失敗', true);
                 renderQuickAccounts();
-            }
+            };
+
+            script.src = `${GAS_API_URL}?action=load&callback=${cbName}&t=${Date.now()}`;
+            document.body.appendChild(script);
         }
 
         async function pushToCloud(payload) {
@@ -304,15 +314,18 @@
             try {
                 await fetch(GAS_API_URL, {
                     method: 'POST',
+                    mode: 'no-cors',
                     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                     body: JSON.stringify(payload)
                 });
-                setSyncBadge('☁️ 雲端已同步', false);
+                setTimeout(() => {
+                    isBusy = false;
+                    setSyncBadge('☁️ 雲端已同步', false);
+                }, 800);
             } catch (err) {
+                isBusy = false;
                 setSyncBadge('⚠️ 儲存失敗', true);
                 alert('雲端儲存失敗，請檢查網路後按「立即同步最新資料」重試！');
-            } finally {
-                isBusy = false;
             }
         }
 

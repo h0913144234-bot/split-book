@@ -797,7 +797,8 @@
         else checkedOffsetKeys.add(key);
         renderOffsetChecklist();
     }
-    function executeCheckedOffset() {
+      function executeCheckedOffset() {
+        const dollar = String.fromCharCode(36);
         const selfIdx = Number(document.getElementById('offsetSelf').value);
         const partnerIdx = Number(document.getElementById('offsetPartner').value);
         const userNote = document.getElementById('offsetNote').value.trim();
@@ -805,6 +806,8 @@
 
         let sumPartnerOwes = 0;
         let sumSelfOwes = 0;
+        const partnerItemsDesc = [];
+        const selfItemsDesc = [];
         const now = new Date();
         const dateStr = now.toISOString().slice(0, 10);
         const timeTag = (now.getMonth() + 1) + '/' + now.getDate() + ' 已抵銷';
@@ -813,8 +816,16 @@
             (r.splits || []).forEach(sp => {
                 const key = r.id + '::' + sp.debtor;
                 if (!sp.isSettled && checkedOffsetKeys.has(key)) {
-                    if (r.payer === selfIdx && sp.debtor === partnerIdx) sumPartnerOwes += sp.amount;
-                    if (r.payer === partnerIdx && sp.debtor === selfIdx) sumSelfOwes += sp.amount;
+                    const instLabel = r.installmentInfo ? ('(第' + r.installmentInfo.current + '/' + r.installmentInfo.total + '期)') : '';
+                    const itemTitle = r.date.slice(5) + ' ' + r.category + (r.note ? ('：' + r.note) : '') + instLabel + ' ' + dollar + sp.amount;
+                    if (r.payer === selfIdx && sp.debtor === partnerIdx) {
+                        sumPartnerOwes += sp.amount;
+                        partnerItemsDesc.push(itemTitle);
+                    }
+                    if (r.payer === partnerIdx && sp.debtor === selfIdx) {
+                        sumSelfOwes += sp.amount;
+                        selfItemsDesc.push(itemTitle);
+                    }
                 }
             });
         });
@@ -826,8 +837,8 @@
 
         const diff = sumPartnerOwes - sumSelfOwes;
         const msg = diff === 0
-            ? ('確定將這 ' + checkedOffsetKeys.size + ' 筆明細（雙方各 $' + sumPartnerOwes + '）全部抵銷結清嗎？')
-            : ('確定抵銷所選的 ' + checkedOffsetKeys.size + ' 筆明細嗎？\n互抵後將自動產生一筆 $' + Math.abs(diff) + ' 的未結清差額帳目。');
+            ? ('確定將這 ' + checkedOffsetKeys.size + ' 筆明細（雙方各 ' + dollar + sumPartnerOwes + '）全部抵銷結清嗎？')
+            : ('確定抵銷所選的 ' + checkedOffsetKeys.size + ' 筆明細嗎？\n互抵後將自動產生一筆 ' + dollar + Math.abs(diff) + ' 的未結清差額帳目。');
         if (!confirm(msg)) return;
 
         records.forEach(r => {
@@ -844,7 +855,10 @@
             const creditor = diff > 0 ? selfIdx : partnerIdx;
             const debtor = diff > 0 ? partnerIdx : selfIdx;
             const remAmt = Math.abs(diff);
-            const autoNote = userNote ? (userNote + '（互抵後差額）') : (getMemberName(selfIdx) + '與' + getMemberName(partnerIdx) + '互抵後餘額');
+            const detailSummary = '抵銷明細：' + partnerItemsDesc.join('、') + ' ⇄ ' + selfItemsDesc.join('、');
+            const prefix = userNote ? (userNote + '｜') : (getMemberName(selfIdx) + '與' + getMemberName(partnerIdx) + '互抵餘額｜');
+            const autoNote = prefix + detailSummary;
+
             records = [{
                 id: 'tx_' + Date.now() + '_rem',
                 groupId: null,
@@ -866,6 +880,7 @@
         renderOffsetChecklist();
         renderAll();
     }
+
     function toggleGroupExpand(groupKey) {
         if (expandedGroups.has(groupKey)) expandedGroups.delete(groupKey);
         else expandedGroups.add(groupKey);

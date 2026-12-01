@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>四人指定分攤記帳本（安全自動登出完整版）</title>
+    <title>四人指定分攤記帳本（完整優化版）</title>
     <style>
         :root { --primary: #2563eb; --primary-hover: #1d4ed8; --admin: #7c3aed; --admin-hover: #6d28d9; --bg: #f1f5f9; --card: #ffffff; --text: #1e293b; --muted: #64748b; --border: #e2e8f0; --income: #16a34a; --expense: #dc2626; }
         * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Microsoft JhengHei", sans-serif; }
@@ -737,13 +737,18 @@
             });
         });
 
+        const hasBothSides = partnerOwesSelf.length > 0 && selfOwesPartner.length > 0;
+        if (!hasBothSides) checkedOffsetKeys.clear();
+
         const validKeys = new Set([...partnerOwesSelf, ...selfOwesPartner].map(x => x.key));
         checkedOffsetKeys.forEach(k => { if (!validKeys.has(k)) checkedOffsetKeys.delete(k); });
 
         const renderList = (list, emptyText) => list.length ? list.map(it => {
-            const isChk = checkedOffsetKeys.has(it.key);
-            return `<label class="offset-item ${isChk ? 'checked' : ''}">` +
-                `<input type="checkbox" ${isChk ? 'checked' : ''} onchange="toggleOffsetCheck('${it.key}')">` +
+            const isChk = hasBothSides && checkedOffsetKeys.has(it.key);
+            const disAttr = hasBothSides ? '' : 'disabled';
+            const styleAttr = hasBothSides ? '' : 'style="opacity:0.6; cursor:not-allowed;"';
+            return '<label class="offset-item ' + (isChk ? 'checked' : '') + '" ' + styleAttr + '>' +
+                '<input type="checkbox" ' + (isChk ? 'checked' : '') + ' ' + disAttr + ' onchange="toggleOffsetCheck(\'' + it.key + '\')">' +
                 '<span style="flex:1;">' + it.label + '</span>' +
                 '<strong>$' + it.amount + '</strong>' +
             '</label>';
@@ -763,14 +768,19 @@
         const sumSelfOwes = selfOwesPartner.filter(x => checkedOffsetKeys.has(x.key)).reduce((s, x) => s + x.amount, 0);
         const diff = sumPartnerOwes - sumSelfOwes;
 
-        let diffText = '請勾選兩邊要互相抵銷的明細';
-        if (sumPartnerOwes > 0 || sumSelfOwes > 0) {
+        let diffText = '請同時勾選左右兩邊要互相抵銷的明細';
+        if (!hasBothSides) {
+            diffText = '⚠️ 必須雙方皆有未結清欠款才能進行互相抵消（單方無欠款不可互抵）';
+        } else if (sumPartnerOwes === 0 || sumSelfOwes === 0) {
+            diffText = '⚠️ 請在左右兩邊各勾選至少一筆欠款明細';
+        } else {
             if (diff > 0) diffText = '互抵後：' + getMemberName(partnerIdx) + ' 仍欠 ' + getMemberName(selfIdx) + ' <strong>$' + diff + '</strong>（將自動產生差額帳目）';
             else if (diff < 0) diffText = '互抵後：' + getMemberName(selfIdx) + ' 仍欠 ' + getMemberName(partnerIdx) + ' <strong>$' + (-diff) + '</strong>（將自動產生差額帳目）';
             else diffText = '✨ 兩邊金額完全相等（$' + sumPartnerOwes + '），抵銷後餘額為 $0！';
         }
 
-        const btnDisabled = (sumPartnerOwes === 0 && sumSelfOwes === 0) ? 'disabled' : '';
+        const canSubmit = hasBothSides && sumPartnerOwes > 0 && sumSelfOwes > 0;
+        const btnDisabled = canSubmit ? '' : 'disabled';
         bar.innerHTML =
             '<div style="font-size:0.88rem;">' +
                 '已選：' + getMemberName(partnerIdx) + '欠款 <strong>$' + sumPartnerOwes + '</strong> ⇄ ' + getMemberName(selfIdx) + '欠款 <strong>$' + sumSelfOwes + '</strong><br>' +
@@ -805,6 +815,11 @@
                 }
             });
         });
+
+        if (sumPartnerOwes === 0 || sumSelfOwes === 0) {
+            alert('必須雙方皆有勾選未結清欠款才能進行互相抵消！');
+            return;
+        }
 
         const diff = sumPartnerOwes - sumSelfOwes;
         const msg = diff === 0

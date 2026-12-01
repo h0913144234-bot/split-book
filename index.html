@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>四人指定分攤記帳本（勾選抵銷完整版）</title>
+    <title>四人指定分攤記帳本（極速優化完整版）</title>
     <style>
         :root { --primary: #2563eb; --primary-hover: #1d4ed8; --admin: #7c3aed; --admin-hover: #6d28d9; --bg: #f1f5f9; --card: #ffffff; --text: #1e293b; --muted: #64748b; --border: #e2e8f0; --income: #16a34a; --expense: #dc2626; }
         * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Microsoft JhengHei", sans-serif; }
@@ -222,8 +222,14 @@
 
     <div class="table-card">
         <div class="table-toolbar">
-            <div style="font-weight:700; font-size:1rem;">📋 消費與分攤明細</div>
-            <div style="display:flex; gap:14px; flex-wrap:wrap; font-size:0.88rem;">
+            <div style="font-weight:700; font-size:1rem; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                📋 消費與分攤明細
+                <span id="debtorFilterSummary" style="font-size:0.82rem; color:var(--admin); background:#faf5ff; border:1px solid #e9d5ff; padding:2px 8px; border-radius:6px; display:none;"></span>
+            </div>
+            <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:center; font-size:0.88rem;">
+                <select id="filterDebtor" onchange="renderAll()" style="padding:5px 8px; border:1px solid var(--border); border-radius:6px; font-size:0.86rem; background:white;">
+                    <option value="all">👤 欠款人：全部</option>
+                </select>
                 <label style="cursor:pointer; display:inline-flex; align-items:center; gap:5px;">
                     <input type="checkbox" id="filterUnsettled" onchange="renderAll()"> 只顯示未結清
                 </label>
@@ -333,7 +339,7 @@
     }
     async function pushToCloud(payload) {
         isBusy = true;
-        setSyncBadge('⏳ 正在儲存至試算表...', 'syncing');
+        setSyncBadge('⏳ 背景儲存中（可繼續操作）...', 'syncing');
         try {
             await fetch(GAS_API_URL, {
                 method: 'POST',
@@ -344,7 +350,7 @@
             setTimeout(() => {
                 isBusy = false;
                 setSyncBadge('☁️ 雲端已同步', 'ok');
-            }, 900);
+            }, 400);
         } catch (err) {
             isBusy = false;
             setSyncBadge('⚠️ 儲存失敗', 'error');
@@ -356,7 +362,7 @@
 
     setInterval(() => {
         if (currentUser && !isBusy) initFromCloud(true);
-    }, 15000);
+    }, 30000);
 
     function getMemberName(idx) {
         const m = accounts.find(a => a.role === 'member' && a.memberIndex === idx);
@@ -501,6 +507,13 @@
             if (prevPartner !== '' && prevPartner !== offSelf.value) offPartner.value = prevPartner;
             else offPartner.value = String((Number(offSelf.value) + 1) % 4);
         }
+
+        const filterDeb = document.getElementById('filterDebtor');
+        if (filterDeb) {
+            const prevFilter = filterDeb.value || 'all';
+            filterDeb.innerHTML = `<option value="all">👤 欠款人：全部</option>` + members.map(m => `<option value="${m.memberIndex}">👤 欠款人：${m.name}</option>`).join('');
+            filterDeb.value = prevFilter;
+        }
     }
     function renderCategoryOptions() {
         const sel = document.getElementById('recCategory');
@@ -602,7 +615,7 @@
         if (selectedSplitIndices.length === 0) { alert('請至少勾選一位分攤對象！'); return; }
 
         btn.disabled = true;
-        setTimeout(() => { btn.disabled = false; }, 1000);
+        setTimeout(() => { btn.disabled = false; }, 300);
 
         const baseInstAmount = Math.floor(amount / installments);
         const remainder = amount - (baseInstAmount * installments);
@@ -910,28 +923,48 @@
         }
         const onlyUnsettled = document.getElementById('filterUnsettled').checked;
         const onlyMe = (currentUser.role === 'member') && document.getElementById('filterOnlyMe').checked;
+        const filterDebtorVal = document.getElementById('filterDebtor') ? document.getElementById('filterDebtor').value : 'all';
 
         const filtered = records.filter(r => {
             if (onlyMe) {
                 const me = currentUser.memberIndex;
                 if (r.payer !== me && !r.participants.includes(me)) return false;
             }
-            if (onlyUnsettled) {
+            if (filterDebtorVal !== 'all') {
+                const targetDebtor = Number(filterDebtorVal);
+                const sp = (r.splits || []).find(s => s.debtor === targetDebtor);
+                if (!sp) return false;
+                if (onlyUnsettled && sp.isSettled) return false;
+            } else if (onlyUnsettled) {
                 if (!r.splits || r.splits.length === 0 || r.splits.every(s => s.isSettled)) return false;
             }
             return true;
         });
 
+        const sumBadge = document.getElementById('debtorFilterSummary');
+        if (sumBadge) {
+            if (filterDebtorVal !== 'all') {
+                const targetDebtor = Number(filterDebtorVal);
+                const unpaidSum = filtered.reduce((sum, r) => {
+                    const sp = (r.splits || []).find(s => s.debtor === targetDebtor && !s.isSettled);
+                    return sum + (sp ? sp.amount : 0);
+                }, 0);
+                sumBadge.textContent = getMemberName(targetDebtor) + ' 未結清總額：$' + unpaidSum;
+                sumBadge.style.display = 'inline-block';
+            } else {
+                sumBadge.style.display = 'none';
+            }
+        }
         const tbody = document.getElementById('recordTableBody');
         if (!filtered.length) {
-            tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; color:var(--muted); padding:24px;">目前尚無符合條件的消費紀錄</td></tr>`;
+            tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; color:var(--muted); padding:24px;">目前尚無符合條件的消費紀錄</td></tr>';
             return;
         }
 
         const displayRows = [];
         const groupMap = new Map();
         filtered.forEach(r => {
-            const gk = r.installmentInfo ? (r.groupId || `${r.payer}_${r.note}_${r.installmentInfo.total}`) : null;
+            const gk = r.installmentInfo ? (r.groupId || (r.payer + '_' + r.note + '_' + r.installmentInfo.total)) : null;
             if (!gk) displayRows.push({ type: 'single', record: r });
             else {
                 if (!groupMap.has(gk)) {
@@ -948,19 +981,19 @@
                 const r = row.record;
                 const partNames = r.participants.map(i => getMemberName(i)).join('、');
                 const canDel = (currentUser.role === 'admin') || (currentUser.role === 'member' && currentUser.memberIndex === r.payer);
-                return `
-                    <tr>
-                        <td style="white-space:nowrap;">${r.date}</td>
-                        <td><strong>${getMemberName(r.payer)}</strong></td>
-                        <td>${r.category}</td>
-                        <td>${r.note || '<span style="color:#94a3b8;">-</span>'}</td>
-                        <td><strong>$${r.amount}</strong></td>
-                        <td>${partNames}</td>
-                        <td>$${r.perShare}</td>
-                        <td>${renderSplitsHtml(r)}</td>
-                        <td>${canDel ? `<button class="btn-danger-sm" onclick="deleteRecord('${r.id}')">刪除</button>` : '-'}</td>
-                    </tr>
-                `;
+                const noteText = r.note || '<span style="color:#94a3b8;">-</span>';
+                const delBtn = canDel ? `<button class="btn-danger-sm" onclick="deleteRecord('${r.id}')">刪除</button>` : '-';
+                return '<tr>' +
+                    '<td style="white-space:nowrap;">' + r.date + '</td>' +
+                    '<td><strong>' + getMemberName(r.payer) + '</strong></td>' +
+                    '<td>' + r.category + '</td>' +
+                    '<td>' + noteText + '</td>' +
+                    '<td><strong>$' + r.amount + '</strong></td>' +
+                    '<td>' + partNames + '</td>' +
+                    '<td>$' + r.perShare + '</td>' +
+                    '<td>' + renderSplitsHtml(r) + '</td>' +
+                    '<td>' + delBtn + '</td>' +
+                '</tr>';
             }
             const items = [...row.items].sort((a, b) => (a.installmentInfo?.current || 0) - (b.installmentInfo?.current || 0));
             const first = items.at(0);
@@ -975,57 +1008,61 @@
             const canDel = (currentUser.role === 'admin') || (currentUser.role === 'member' && currentUser.memberIndex === first.payer);
             const idsJson = JSON.stringify(items.map(it => it.id)).replace(/"/g, '&quot;');
 
-            const mainHtml = `
-                <tr>
-                    <td style="white-space:nowrap;">${first.date}${items.length > 1 ? `<div style="font-size:0.75rem; color:var(--muted);">～ ${last.date}</div>` : ''}</td>
-                    <td><strong>${getMemberName(first.payer)}</strong></td>
-                    <td>${first.category}</td>
-                    <td>
-                        ${first.note ? `<div>${first.note}</div>` : ''}
-                        <button type="button" class="installment-toggle ${allSettled ? 'all-done' : ''}" onclick="toggleGroupExpand('${row.groupKey}')">
-                            ${isExpanded ? '▼ 收合' : '▶ 展開'} 共 ${totalInst} 期 (已結 ${settledCount}/${items.length})
-                        </button>
-                    </td>
-                    <td><strong>$${groupSumAmount}</strong><div style="font-size:0.75rem; color:var(--muted);">每期 $${first.amount}</div></td>
-                    <td>${partNames}</td>
-                    <td>約 $${first.perShare}/期</td>
-                    <td>${isExpanded ? '<span style="color:var(--muted); font-size:0.82rem;">請於下方逐期勾選</span>' : (nextUnsettled ? `<div style="font-size:0.76rem; color:var(--primary); margin-bottom:3px;">待繳：第 ${nextUnsettled.installmentInfo.current}/${totalInst} 期</div>${renderSplitsHtml(nextUnsettled)}` : '<span class="text-green" style="font-weight:700;">✅ 全部期數已結清</span>')}</td>
-                    <td>${canDel ? `<button class="btn-danger-sm" onclick="deleteGroup(${idsJson})">整組刪除</button>` : '-'}</td>
-                </tr>
-            `;
+            const dateRangeHtml = items.length > 1 ? '<div style="font-size:0.75rem; color:var(--muted);">～ ' + last.date + '</div>' : '';
+            const toggleText = (isExpanded ? '▼ 收合' : '▶ 展開') + ' 共 ' + totalInst + ' 期 (已結 ' + settledCount + '/' + items.length + ')';
+            const statusColHtml = isExpanded
+                ? '<span style="color:var(--muted); font-size:0.82rem;">請於下方逐期勾選</span>'
+                : (nextUnsettled
+                    ? '<div style="font-size:0.76rem; color:var(--primary); margin-bottom:3px;">待繳：第 ' + nextUnsettled.installmentInfo.current + '/' + totalInst + ' 期</div>' + renderSplitsHtml(nextUnsettled)
+                    : '<span class="text-green" style="font-weight:700;">✅ 全部期數已結清</span>');
+            const grpDelBtn = canDel ? `<button class="btn-danger-sm" onclick="deleteGroup(${idsJson})">整組刪除</button>` : '-';
+
+            const mainHtml = '<tr>' +
+                '<td style="white-space:nowrap;">' + first.date + dateRangeHtml + '</td>' +
+                '<td><strong>' + getMemberName(first.payer) + '</strong></td>' +
+                '<td>' + first.category + '</td>' +
+                '<td>' + (first.note ? '<div>' + first.note + '</div>' : '') +
+                    `<button type="button" class="installment-toggle ${allSettled ? 'all-done' : ''}" onclick="toggleGroupExpand('${row.groupKey}')">${toggleText}</button></td>` +
+                '<td><strong>$' + groupSumAmount + '</strong><div style="font-size:0.75rem; color:var(--muted);">每期 $' + first.amount + '</div></td>' +
+                '<td>' + partNames + '</td>' +
+                '<td>約 $' + first.perShare + '/期</td>' +
+                '<td>' + statusColHtml + '</td>' +
+                '<td>' + grpDelBtn + '</td>' +
+            '</tr>';
 
             if (!isExpanded) return mainHtml;
 
-            const subRowsHtml = items.map(it => `
-                <tr class="sub-row">
-                    <td style="padding-left:22px;">↳ ${it.date}</td>
-                    <td>${getMemberName(it.payer)}</td>
-                    <td>${it.category}</td>
-                    <td><strong>第 ${it.installmentInfo.current} / ${totalInst} 期</strong></td>
-                    <td>$${it.amount}</td>
-                    <td>${partNames}</td>
-                    <td>$${it.perShare}</td>
-                    <td>${renderSplitsHtml(it)}</td>
-                    <td>${canDel ? `<button class="btn-danger-sm" onclick="deleteRecord('${it.id}')">刪單期</button>` : '-'}</td>
-                </tr>
-            `).join('');
+            const subRowsHtml = items.map(it => {
+                const subDelBtn = canDel ? `<button class="btn-danger-sm" onclick="deleteRecord('${it.id}')">刪單期</button>` : '-';
+                return '<tr class="sub-row">' +
+                    '<td style="padding-left:22px;">↳ ' + it.date + '</td>' +
+                    '<td>' + getMemberName(it.payer) + '</td>' +
+                    '<td>' + it.category + '</td>' +
+                    '<td><strong>第 ' + it.installmentInfo.current + ' / ' + totalInst + ' 期</strong></td>' +
+                    '<td>$' + it.amount + '</td>' +
+                    '<td>' + partNames + '</td>' +
+                    '<td>$' + it.perShare + '</td>' +
+                    '<td>' + renderSplitsHtml(it) + '</td>' +
+                    '<td>' + subDelBtn + '</td>' +
+                '</tr>';
+            }).join('');
 
             return mainHtml + subRowsHtml;
         }).join('');
     }
-
     function exportCSV() {
         if (!records.length) { alert('目前沒有可匯出的資料！'); return; }
         let csv = '\uFEFF日期,墊付人,分類,備註,期數,總金額,每人應攤,分攤明細與狀態\n';
         records.forEach(r => {
-            const inst = r.installmentInfo ? `${r.installmentInfo.current}/${r.installmentInfo.total}期` : '單筆';
-            const statusStr = (r.splits || []).map(s => `${getMemberName(s.debtor)}:$${s.amount}(${s.isSettled ? '已付' : '未付'})`).join(' | ');
-            csv += `"${r.date}","${getMemberName(r.payer)}","${r.category}","${(r.note || '').replace(/"/g, '""')}","${inst}",${r.amount},${r.perShare},"${statusStr}"\n`;
+            const inst = r.installmentInfo ? (r.installmentInfo.current + '/' + r.installmentInfo.total + '期') : '單筆';
+            const statusStr = (r.splits || []).map(s => getMemberName(s.debtor) + ':$' + s.amount + '(' + (s.isSettled ? '已付' : '未付') + ')').join(' | ');
+            const cleanNote = (r.note || '').replace(/"/g, '""');
+            csv += '"' + r.date + '","' + getMemberName(r.payer) + '","' + r.category + '","' + cleanNote + '","' + inst + '",' + r.amount + ',' + r.perShare + ',"' + statusStr + '"\n';
         });
         const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
         const link = document.createElement('a');
         link.href = URL.createObjectURL(blob);
-        link.download = `四人分攤記帳明細_${new Date().toISOString().slice(0, 10)}.csv`;
+        link.download = '四人分攤記帳明細_' + new Date().toISOString().slice(0, 10) + '.csv';
         link.click();
     }
 

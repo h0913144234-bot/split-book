@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>四人指定分攤記帳本（雲端同步優化版）</title>
+    <title>四人指定分攤記帳本（勾選抵銷完整版）</title>
     <style>
         :root { --primary: #2563eb; --primary-hover: #1d4ed8; --admin: #7c3aed; --admin-hover: #6d28d9; --bg: #f1f5f9; --card: #ffffff; --text: #1e293b; --muted: #64748b; --border: #e2e8f0; --income: #16a34a; --expense: #dc2626; }
         * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Microsoft JhengHei", sans-serif; }
@@ -38,11 +38,9 @@
         .btn-primary { background: var(--primary); color: white; }
         .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
         .btn-admin { background: var(--admin); color: white; }
-        .btn-admin:hover { background: var(--admin-hover); }
+        .btn-admin:hover:not(:disabled) { background: var(--admin-hover); }
         .btn-excel { background: #107c41; color: white; }
-        .btn-excel:hover { background: #0b5a2f; }
         .btn-outline { background: white; border: 1px solid var(--border); color: var(--text); }
-        .btn-outline:hover { background: #f8fafc; }
         .btn-logout { background: #fee2e2; color: var(--expense); font-weight: 600; }
         .btn-danger-sm { background: #fee2e2; color: var(--expense); padding: 4px 8px; font-size: 0.8rem; }
         .admin-panel { background: #faf5ff; border: 1px solid #e9d5ff; border-radius: 12px; padding: 16px; margin-bottom: 18px; display: none; }
@@ -51,10 +49,6 @@
         .account-box { background: white; border: 1px solid #e9d5ff; border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
         .account-box-role { font-size: 0.8rem; font-weight: 700; color: var(--admin); }
         .account-box input { padding: 7px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.88rem; width: 100%; }
-        .settle-suggest { background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 12px; padding: 14px 18px; margin-bottom: 18px; }
-        .settle-suggest-title { font-size: 0.92rem; font-weight: 700; color: #1e40af; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
-        .settle-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-        .settle-chip { background: white; border: 1px solid #93c5fd; color: #1e3a8a; padding: 6px 12px; border-radius: 8px; font-size: 0.86rem; font-weight: 600; }
         .summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; margin-bottom: 18px; }
         .member-card { background: var(--card); padding: 16px; border-radius: 12px; border: 1px solid var(--border); }
         .member-card-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 8px; margin-bottom: 10px; }
@@ -69,11 +63,16 @@
         .personal-dashboard { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin-bottom: 18px; }
         .personal-card { background: var(--card); border-radius: 12px; padding: 18px; border: 1px solid var(--border); }
         .personal-big-num { font-size: 1.65rem; font-weight: 800; margin: 6px 0 10px 0; }
+        .mode-tabs { display: flex; gap: 8px; margin-bottom: 14px; border-bottom: 1px solid var(--border); padding-bottom: 10px; flex-wrap: wrap; }
+        .mode-tab { padding: 8px 16px; border-radius: 8px; font-weight: 600; font-size: 0.92rem; background: #f1f5f9; color: #475569; border: 1px solid transparent; }
+        .mode-tab.active-expense { background: #eff6ff; color: var(--primary); border-color: #93c5fd; }
+        .mode-tab.active-offset { background: #faf5ff; color: var(--admin); border-color: #d8b4fe; }
         .form-card { background: var(--card); padding: 18px; border-radius: 12px; border: 1px solid var(--border); margin-bottom: 18px; }
         .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; align-items: end; }
         .form-group { display: flex; flex-direction: column; gap: 5px; }
         .form-group label { font-size: 0.85rem; font-weight: 600; color: #475569; }
         .form-group input, .form-group select { padding: 9px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.95rem; width: 100%; background: white; }
+        .form-group select:disabled { background: #f1f5f9; color: #334155; font-weight: 600; cursor: not-allowed; }
         .cat-manager { background: #f8fafc; border: 1px dashed var(--border); border-radius: 8px; padding: 12px; margin-top: 12px; display: none; }
         .cat-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
         .cat-tag { background: white; border: 1px solid var(--border); padding: 4px 10px; border-radius: 15px; font-size: 0.82rem; display: inline-flex; align-items: center; gap: 6px; }
@@ -82,6 +81,13 @@
         .split-chips { display: flex; flex-wrap: wrap; gap: 8px; }
         .split-chip { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--border); background: #f8fafc; cursor: pointer; font-size: 0.9rem; user-select: none; }
         .split-chip.active { background: #eff6ff; border-color: var(--primary); color: var(--primary); font-weight: 600; }
+        .offset-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin: 12px 0; }
+        .offset-col { background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+        .offset-col-title { font-size: 0.9rem; font-weight: 700; margin-bottom: 8px; display: flex; justify-content: space-between; }
+        .offset-item { display: flex; align-items: flex-start; gap: 8px; background: white; border: 1px solid var(--border); padding: 8px 10px; border-radius: 8px; margin-bottom: 6px; cursor: pointer; font-size: 0.85rem; }
+        .offset-item:hover { border-color: var(--admin); }
+        .offset-item.checked { background: #faf5ff; border-color: var(--admin); }
+        .offset-summary-bar { background: #f3e8ff; border: 1px solid #d8b4fe; border-radius: 10px; padding: 12px 16px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
         .table-card { background: var(--card); border-radius: 12px; border: 1px solid var(--border); overflow: hidden; }
         .table-toolbar { padding: 14px 18px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
         .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
@@ -148,52 +154,69 @@
         </div>
     </div>
 
-    <div id="settleSuggestArea"></div>
     <div id="dashboardArea"></div>
 
     <div class="form-card">
-        <div style="font-weight:700; margin-bottom:12px; font-size:1rem;">➕ 新增消費紀錄</div>
-        <div class="form-grid">
-            <div class="form-group">
-                <label>消費日期</label>
-                <input type="date" id="recDate">
-            </div>
-            <div class="form-group">
-                <label>先墊付的人</label>
-                <select id="recPayer" onchange="updateSplitPreview()"></select>
-            </div>
-            <div class="form-group">
-                <label>分類 <a href="javascript:void(0)" onclick="toggleCatManager()" style="font-size:0.78rem; color:var(--primary); margin-left:4px;">[管理]</a></label>
-                <select id="recCategory"></select>
-            </div>
-            <div class="form-group">
-                <label>消費項目 / 備註</label>
-                <input type="text" id="recNote" placeholder="例如：晚餐、高鐵票">
-            </div>
-            <div class="form-group">
-                <label>總金額 ($)</label>
-                <input type="number" id="recAmount" min="1" placeholder="輸入金額" oninput="updateSplitPreview()">
-            </div>
-            <div class="form-group">
-                <label>分期期數</label>
-                <input type="number" id="recInstallments" min="1" max="60" value="1" oninput="updateSplitPreview()">
-            </div>
-        </div>
-        <div id="catManager" class="cat-manager">
-            <div style="display:flex; gap:8px; max-width:340px;">
-                <input type="text" id="newCatInput" placeholder="輸入新分類名稱" style="flex:1; padding:6px 8px; border:1px solid var(--border); border-radius:6px;">
-                <button class="btn-primary" onclick="addCategory()">新增</button>
-            </div>
-            <div id="catTagList" class="cat-tags"></div>
+        <div class="mode-tabs">
+            <button type="button" id="tabExpense" class="mode-tab active-expense" onclick="switchFormMode('expense')">💰 新增一般消費分攤</button>
+            <button type="button" id="tabOffset" class="mode-tab" onclick="switchFormMode('offset')">⚖️ 勾選明細互相抵銷</button>
         </div>
 
-        <div class="split-section">
-            <span style="font-size:0.88rem; font-weight:600; color:#475569;">分攤對象：</span>
-            <div id="splitCheckboxes" class="split-chips"></div>
-            <button type="button" class="btn-outline" style="padding:5px 10px; font-size:0.8rem;" onclick="selectAllSplit()">全選四人</button>
-            <button type="button" class="btn-outline" style="padding:5px 10px; font-size:0.8rem;" onclick="includePayerInSplit()">含墊付人</button>
-            <span id="splitPreviewText" style="font-size:0.85rem; color:var(--primary); font-weight:600; margin-left:auto;"></span>
-            <button id="btnAddRecord" class="btn-primary" style="padding:10px 18px;" onclick="addRecord()">✅ 新增紀錄</button>
+        <div id="expenseFormSection">
+            <div class="form-grid">
+                <div class="form-group">
+                    <label>消費日期</label>
+                    <input type="date" id="recDate">
+                </div>
+                <div class="form-group">
+                    <label>先墊付的人（依登入帳號）</label>
+                    <select id="recPayer" onchange="updateSplitPreview()"></select>
+                </div>
+                <div class="form-group">
+                    <label>分類 <a href="javascript:void(0)" onclick="toggleCatManager()" style="font-size:0.78rem; color:var(--primary); margin-left:4px;">[管理]</a></label>
+                    <select id="recCategory"></select>
+                </div>
+                <div class="form-group">
+                    <label>消費項目 / 備註</label>
+                    <input type="text" id="recNote" placeholder="例如：晚餐、高鐵票">
+                </div>
+                <div class="form-group">
+                    <label>總金額 ($)</label>
+                    <input type="number" id="recAmount" min="1" placeholder="輸入金額" oninput="updateSplitPreview()">
+                </div>
+                <div class="form-group">
+                    <label>分期期數</label>
+                    <input type="number" id="recInstallments" min="1" max="60" value="1" oninput="updateSplitPreview()">
+                </div>
+            </div>
+
+            <div id="catManager" class="cat-manager">
+                <div style="display:flex; gap:8px; max-width:340px;">
+                    <input type="text" id="newCatInput" placeholder="輸入新分類名稱" style="flex:1; padding:6px 8px; border:1px solid var(--border); border-radius:6px;">
+                    <button class="btn-primary" onclick="addCategory()">新增</button>
+                </div>
+                <div id="catTagList" class="cat-tags"></div>
+            </div>
+
+            <div class="split-section">
+                <span style="font-size:0.88rem; font-weight:600; color:#475569;">分攤對象：</span>
+                <div id="splitCheckboxes" class="split-chips"></div>
+                <button type="button" class="btn-outline" style="padding:5px 10px; font-size:0.8rem;" onclick="selectAllSplit()">全選四人</button>
+                <button type="button" class="btn-outline" style="padding:5px 10px; font-size:0.8rem;" onclick="includePayerInSplit()">含墊付人</button>
+                <span id="splitPreviewText" style="font-size:0.85rem; color:var(--primary); font-weight:600; margin-left:auto;"></span>
+                <button id="btnAddRecord" class="btn-primary" style="padding:10px 18px;" onclick="addRecord()">✅ 新增紀錄</button>
+            </div>
+        </div>
+        <div id="offsetFormSection" style="display:none;">
+            <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:10px;">
+                <span style="font-size:0.9rem; font-weight:600;">選擇互相對扣對象：</span>
+                <select id="offsetSelf" style="padding:7px 10px; border:1px solid var(--border); border-radius:8px;" onchange="renderOffsetChecklist()"></select>
+                <span style="font-weight:700; color:var(--admin);">⇄ 互相對扣 ⇄</span>
+                <select id="offsetPartner" style="padding:7px 10px; border:1px solid var(--border); border-radius:8px;" onchange="renderOffsetChecklist()"></select>
+                <input type="text" id="offsetNote" placeholder="選填：對扣備註（例如：餐費互抵）" style="flex:1; min-width:180px; padding:7px 10px; border:1px solid var(--border); border-radius:8px;">
+            </div>
+            <div id="offsetChecklistArea" class="offset-grid"></div>
+            <div id="offsetSummaryBar" class="offset-summary-bar"></div>
         </div>
     </div>
 
@@ -249,6 +272,7 @@
     let currentUser = null;
     let selectedSplitIndices = [...MEMBER_INDICES];
     let expandedGroups = new Set();
+    let checkedOffsetKeys = new Set();
     let isBusy = false;
 
     function setSyncBadge(text, state = 'ok') {
@@ -385,8 +409,8 @@
         document.getElementById('filterPersonalWrap').style.display = isAdmin ? 'none' : 'inline-flex';
         document.getElementById('adminPanel').style.display = 'none';
 
-        const dateInput = document.getElementById('recDate');
-        if (!dateInput.value) dateInput.value = new Date().toISOString().slice(0, 10);
+        const today = new Date().toISOString().slice(0, 10);
+        if (!document.getElementById('recDate').value) document.getElementById('recDate').value = today;
 
         renderPayerOptions();
         renderCategoryOptions();
@@ -401,6 +425,15 @@
         document.getElementById('loginScreen').style.display = 'flex';
         renderQuickAccounts();
     }
+    function switchFormMode(mode) {
+        const isExpense = mode === 'expense';
+        document.getElementById('expenseFormSection').style.display = isExpense ? 'block' : 'none';
+        document.getElementById('offsetFormSection').style.display = isExpense ? 'none' : 'block';
+        document.getElementById('tabExpense').className = 'mode-tab' + (isExpense ? ' active-expense' : '');
+        document.getElementById('tabOffset').className = 'mode-tab' + (!isExpense ? ' active-offset' : '');
+        if (!isExpense) renderOffsetChecklist();
+    }
+
     function toggleAdminPanel() {
         const panel = document.getElementById('adminPanel');
         if (panel.style.display === 'none' || !panel.style.display) {
@@ -439,23 +472,41 @@
     }
 
     function renderPayerOptions() {
-        const sel = document.getElementById('recPayer');
-        const prevVal = sel.value;
         const members = accounts.filter(a => a.role === 'member');
-        sel.innerHTML = members.map(m => `<option value="${m.memberIndex}">${m.name}</option>`).join('');
-        if (prevVal !== '' && members.some(m => String(m.memberIndex) === prevVal)) {
-            sel.value = prevVal;
-        } else if (currentUser && currentUser.role === 'member') {
+        const optionsHtml = members.map(m => `<option value="${m.memberIndex}">${m.name}</option>`).join('');
+
+        const sel = document.getElementById('recPayer');
+        sel.innerHTML = optionsHtml;
+        if (currentUser && currentUser.role === 'member') {
             sel.value = currentUser.memberIndex;
+            sel.disabled = true;
+        } else {
+            sel.disabled = false;
+        }
+
+        const offSelf = document.getElementById('offsetSelf');
+        const offPartner = document.getElementById('offsetPartner');
+        if (offSelf && offPartner) {
+            const prevSelf = offSelf.value;
+            const prevPartner = offPartner.value;
+            offSelf.innerHTML = optionsHtml;
+            offPartner.innerHTML = optionsHtml;
+            if (currentUser && currentUser.role === 'member') {
+                offSelf.value = currentUser.memberIndex;
+                offSelf.disabled = true;
+            } else {
+                offSelf.disabled = false;
+                if (prevSelf !== '') offSelf.value = prevSelf;
+            }
+            if (prevPartner !== '' && prevPartner !== offSelf.value) offPartner.value = prevPartner;
+            else offPartner.value = String((Number(offSelf.value) + 1) % 4);
         }
     }
-
     function renderCategoryOptions() {
         const sel = document.getElementById('recCategory');
         const prev = sel.value;
         sel.innerHTML = categories.map(c => `<option value="${c}">${c}</option>`).join('');
         if (categories.includes(prev)) sel.value = prev;
-
         document.getElementById('catTagList').innerHTML = categories.map(c => `
             <span class="cat-tag">${c} <button type="button" onclick="removeCategory('${c}')">×</button></span>
         `).join('');
@@ -484,6 +535,7 @@
         pushToCloud({ categories });
         renderCategoryOptions();
     }
+
     function renderSplitCheckboxes() {
         const members = accounts.filter(a => a.role === 'member');
         document.getElementById('splitCheckboxes').innerHTML = members.map(m => {
@@ -496,19 +548,12 @@
     }
 
     function toggleSplitMember(idx) {
-        if (selectedSplitIndices.includes(idx)) {
-            selectedSplitIndices = selectedSplitIndices.filter(i => i !== idx);
-        } else {
-            selectedSplitIndices.push(idx);
-            selectedSplitIndices.sort();
-        }
+        if (selectedSplitIndices.includes(idx)) selectedSplitIndices = selectedSplitIndices.filter(i => i !== idx);
+        else { selectedSplitIndices.push(idx); selectedSplitIndices.sort(); }
         renderSplitCheckboxes();
     }
 
-    function selectAllSplit() {
-        selectedSplitIndices = [...MEMBER_INDICES];
-        renderSplitCheckboxes();
-    }
+    function selectAllSplit() { selectedSplitIndices = [...MEMBER_INDICES]; renderSplitCheckboxes(); }
 
     function includePayerInSplit() {
         const payerIdx = Number(document.getElementById('recPayer').value);
@@ -535,7 +580,6 @@
             el.textContent = '';
         }
     }
-
     function addMonthsToDateStr(dateStr, monthsToAdd) {
         const [y, m, d] = dateStr.split('-').map(Number);
         const dt = new Date(y, m - 1 + monthsToAdd, d);
@@ -546,7 +590,7 @@
     function addRecord() {
         const btn = document.getElementById('btnAddRecord');
         const date = document.getElementById('recDate').value;
-        const payer = Number(document.getElementById('recPayer').value);
+        const payer = currentUser.role === 'member' ? currentUser.memberIndex : Number(document.getElementById('recPayer').value);
         const category = document.getElementById('recCategory').value;
         const note = document.getElementById('recNote').value.trim();
         const amount = Number(document.getElementById('recAmount').value);
@@ -596,6 +640,146 @@
         updateSplitPreview();
         renderAll();
     }
+    function renderOffsetChecklist() {
+        const selfIdx = Number(document.getElementById('offsetSelf').value);
+        const partnerIdx = Number(document.getElementById('offsetPartner').value);
+        const area = document.getElementById('offsetChecklistArea');
+        const bar = document.getElementById('offsetSummaryBar');
+
+        if (selfIdx === partnerIdx) {
+            area.innerHTML = `<div style="color:var(--expense); padding:10px;">⚠️ 請選擇兩位不同的成員進行互相對扣！</div>`;
+            bar.innerHTML = '';
+            return;
+        }
+
+        const partnerOwesSelf = [];
+        const selfOwesPartner = [];
+
+        records.forEach(r => {
+            (r.splits || []).forEach(sp => {
+                if (sp.isSettled) return;
+                const instLabel = r.installmentInfo ? ` (第${r.installmentInfo.current}/${r.installmentInfo.total}期)` : '';
+                const label = `${r.date}｜${r.category}${r.note ? '：' + r.note : ''}${instLabel}`;
+                const key = `${r.id}::${sp.debtor}`;
+                if (r.payer === selfIdx && sp.debtor === partnerIdx) {
+                    partnerOwesSelf.push({ key, recId: r.id, debtor: sp.debtor, amount: sp.amount, label });
+                } else if (r.payer === partnerIdx && sp.debtor === selfIdx) {
+                    selfOwesPartner.push({ key, recId: r.id, debtor: sp.debtor, amount: sp.amount, label });
+                }
+            });
+        });
+
+        const validKeys = new Set([...partnerOwesSelf, ...selfOwesPartner].map(x => x.key));
+        checkedOffsetKeys.forEach(k => { if (!validKeys.has(k)) checkedOffsetKeys.delete(k); });
+
+        const renderList = (list, emptyText) => list.length ? list.map(it => {
+            const isChk = checkedOffsetKeys.has(it.key);
+            return `<label class="offset-item ${isChk ? 'checked' : ''}">
+                <input type="checkbox" ${isChk ? 'checked' : ''} onchange="toggleOffsetCheck('${it.key}')">
+                <span style="flex:1;">${it.label}</span>
+                <strong>$${it.amount}</strong>
+            </label>`;
+        }).join('') : `<div style="color:var(--muted); font-size:0.84rem; padding:8px 0;">${emptyText}</div>`;
+
+        area.innerHTML = `
+            <div class="offset-col">
+                <div class="offset-col-title text-green"><span>💰 ${getMemberName(partnerIdx)} 欠 ${getMemberName(selfIdx)} 的未結明細</span></div>
+                ${renderList(partnerOwesSelf, '目前無未結清明細')}
+            </div>
+            <div class="offset-col">
+                <div class="offset-col-title text-red"><span>💸 ${getMemberName(selfIdx)} 欠 ${getMemberName(partnerIdx)} 的未結明細</span></div>
+                ${renderList(selfOwesPartner, '目前無未結清明細')}
+            </div>
+        `;
+
+        const sumPartnerOwes = partnerOwesSelf.filter(x => checkedOffsetKeys.has(x.key)).reduce((s, x) => s + x.amount, 0);
+        const sumSelfOwes = selfOwesPartner.filter(x => checkedOffsetKeys.has(x.key)).reduce((s, x) => s + x.amount, 0);
+        const diff = sumPartnerOwes - sumSelfOwes;
+
+        let diffText = '請勾選兩邊要互相抵銷的明細';
+        if (sumPartnerOwes > 0 || sumSelfOwes > 0) {
+            if (diff > 0) diffText = `互抵後：${getMemberName(partnerIdx)} 仍欠 ${getMemberName(selfIdx)} <strong>$${diff}</strong>（將自動產生差額帳目）`;
+            else if (diff < 0) diffText = `互抵後：${getMemberName(selfIdx)} 仍欠 ${getMemberName(partnerIdx)} <strong>$${-diff}</strong>（將自動產生差額帳目）`;
+            else diffText = `✨ 兩邊金額完全相等（$${sumPartnerOwes}），抵銷後餘額為 $0！`;
+        }
+
+        bar.innerHTML = `
+            <div style="font-size:0.88rem;">
+                已選：${getMemberName(partnerIdx)}欠款 <strong>$${sumPartnerOwes}</strong> ⇄ ${getMemberName(selfIdx)}欠款 <strong>$${sumSelfOwes}</strong><br>
+                <span style="color:var(--admin);">${diffText}</span>
+            </div>
+            <button type="button" class="btn-admin" ${(sumPartnerOwes === 0 && sumSelfOwes === 0) ? 'disabled' : ''} onclick="executeCheckedOffset()">✅ 確認抵銷所選明細</button>
+        `;
+    }
+
+    function toggleOffsetCheck(key) {
+        if (checkedOffsetKeys.has(key)) checkedOffsetKeys.delete(key);
+        else checkedOffsetKeys.add(key);
+        renderOffsetChecklist();
+    }
+    function executeCheckedOffset() {
+        const selfIdx = Number(document.getElementById('offsetSelf').value);
+        const partnerIdx = Number(document.getElementById('offsetPartner').value);
+        const userNote = document.getElementById('offsetNote').value.trim();
+        if (checkedOffsetKeys.size === 0) return;
+
+        let sumPartnerOwes = 0;
+        let sumSelfOwes = 0;
+        const now = new Date();
+        const dateStr = now.toISOString().slice(0, 10);
+        const timeTag = `${now.getMonth() + 1}/${now.getDate()} 已抵銷`;
+
+        records.forEach(r => {
+            (r.splits || []).forEach(sp => {
+                const key = `${r.id}::${sp.debtor}`;
+                if (!sp.isSettled && checkedOffsetKeys.has(key)) {
+                    if (r.payer === selfIdx && sp.debtor === partnerIdx) sumPartnerOwes += sp.amount;
+                    if (r.payer === partnerIdx && sp.debtor === selfIdx) sumSelfOwes += sp.amount;
+                }
+            });
+        });
+
+        const diff = sumPartnerOwes - sumSelfOwes;
+        const msg = diff === 0
+            ? `確定將這 ${checkedOffsetKeys.size} 筆明細（雙方各 $${sumPartnerOwes}）全部抵銷結清嗎？`
+            : `確定抵銷所選的 ${checkedOffsetKeys.size} 筆明細嗎？\n互抵後將自動產生一筆 $${Math.abs(diff)} 的未結清差額帳目。`;
+        if (!confirm(msg)) return;
+
+        records.forEach(r => {
+            (r.splits || []).forEach(sp => {
+                const key = `${r.id}::${sp.debtor}`;
+                if (!sp.isSettled && checkedOffsetKeys.has(key)) {
+                    sp.isSettled = true;
+                    sp.settledAt = timeTag;
+                }
+            });
+        });
+
+        if (diff !== 0) {
+            const creditor = diff > 0 ? selfIdx : partnerIdx;
+            const debtor = diff > 0 ? partnerIdx : selfIdx;
+            const remAmt = Math.abs(diff);
+            records = [{
+                id: `tx_${Date.now()}_rem`,
+                groupId: null,
+                date: dateStr,
+                payer: creditor,
+                category: '抵銷餘額',
+                note: userNote ? `${userNote}（互抵後差額）` : `${getMemberName(selfIdx)}與${getMemberName(partnerIdx)}互抵後餘額`,
+                amount: remAmt,
+                installmentInfo: null,
+                participants: [debtor, creditor],
+                perShare: remAmt,
+                splits: [{ debtor, amount: remAmt, isSettled: false, settledAt: null }]
+            }, ...records];
+        }
+
+        checkedOffsetKeys.clear();
+        document.getElementById('offsetNote').value = '';
+        pushToCloud({ records });
+        renderOffsetChecklist();
+        renderAll();
+    }
     function toggleGroupExpand(groupKey) {
         if (expandedGroups.has(groupKey)) expandedGroups.delete(groupKey);
         else expandedGroups.add(groupKey);
@@ -615,7 +799,7 @@
         }
 
         if (sp.isSettled) {
-            if (!confirm('確定要將此筆款項改回「未付款」嗎？')) return;
+            if (!confirm('確定要改回「未付款」嗎？')) return;
             sp.isSettled = false;
             sp.settledAt = null;
         } else {
@@ -629,8 +813,6 @@
     }
 
     function deleteRecord(id) {
-        const rec = records.find(r => r.id === id);
-        if (!rec) return;
         if (!confirm('確定要刪除此筆消費紀錄嗎？')) return;
         records = records.filter(r => r.id !== id);
         pushToCloud({ records });
@@ -655,7 +837,7 @@
     function renderSplitsHtml(r) {
         if (!r.splits || r.splits.length === 0) return '<span style="color:var(--muted); font-size:0.82rem;">個人消費（無需分攤）</span>';
         return `<div class="split-status-list">` + r.splits.map(sp => {
-            const canEdit = (currentUser.role === 'admin') || (currentUser.role === 'member' && currentUser.memberIndex === sp.debtor);
+            const canEdit = (currentUser.role === 'admin') || (currentUser.role === 'member' && sp.debtor === currentUser.memberIndex);
             const cls = sp.isSettled ? 'settled' : 'unsettled';
             const roCls = canEdit ? '' : 'readonly';
             const clickAttr = canEdit ? `onclick="toggleSettle('${r.id}', ${sp.debtor})"` : '';
@@ -666,31 +848,10 @@
         }).join('') + `</div>`;
     }
 
-    function calcOptimalSettlements(netBalances) {
-        const debtors = [], creditors = [];
-        MEMBER_INDICES.forEach(i => {
-            if (netBalances[i] < -0.5) debtors.push({ idx: i, amt: -netBalances[i] });
-            else if (netBalances[i] > 0.5) creditors.push({ idx: i, amt: netBalances[i] });
-        });
-        debtors.sort((a, b) => b.amt - a.amt);
-        creditors.sort((a, b) => b.amt - a.amt);
-        const transfers = [];
-        let d = 0, c = 0;
-        while (d < debtors.length && c < creditors.length) {
-            const pay = Math.min(debtors[d].amt, creditors[c].amt);
-            if (pay > 0) transfers.push({ from: debtors[d].idx, to: creditors[c].idx, amount: Math.round(pay) });
-            debtors[d].amt -= pay;
-            creditors[c].amt -= pay;
-            if (debtors[d].amt < 0.5) d++;
-            if (creditors[c].amt < 0.5) c++;
-        }
-        return transfers;
-    }
     function renderAll() {
         const paidTotal = Array(4).fill(0);
         const recvMap = [{}, {}, {}, {}];
         const payMap = [{}, {}, {}, {}];
-        const netBalances = Array(4).fill(0);
 
         records.forEach(r => {
             paidTotal[r.payer] = (paidTotal[r.payer] || 0) + r.amount;
@@ -698,26 +859,9 @@
                 if (!sp.isSettled) {
                     recvMap[r.payer][sp.debtor] = (recvMap[r.payer][sp.debtor] || 0) + sp.amount;
                     payMap[sp.debtor][r.payer] = (payMap[sp.debtor][r.payer] || 0) + sp.amount;
-                    netBalances[r.payer] += sp.amount;
-                    netBalances[sp.debtor] -= sp.amount;
                 }
             });
         });
-
-        const transfers = calcOptimalSettlements(netBalances);
-        const suggestArea = document.getElementById('settleSuggestArea');
-        if (transfers.length > 0) {
-            suggestArea.innerHTML = `
-                <div class="settle-suggest">
-                    <div class="settle-suggest-title">💡 最簡結算建議（互相抵銷後最少轉帳次數）：</div>
-                    <div class="settle-chips">
-                        ${transfers.map(t => `<span class="settle-chip">💸 ${getMemberName(t.from)} ➔ 轉給 ${getMemberName(t.to)} <strong>$${t.amount}</strong></span>`).join('')}
-                    </div>
-                </div>
-            `;
-        } else {
-            suggestArea.innerHTML = '';
-        }
 
         const dash = document.getElementById('dashboardArea');
         if (currentUser.role === 'admin') {
@@ -788,9 +932,8 @@
         const groupMap = new Map();
         filtered.forEach(r => {
             const gk = r.installmentInfo ? (r.groupId || `${r.payer}_${r.note}_${r.installmentInfo.total}`) : null;
-            if (!gk) {
-                displayRows.push({ type: 'single', record: r });
-            } else {
+            if (!gk) displayRows.push({ type: 'single', record: r });
+            else {
                 if (!groupMap.has(gk)) {
                     const grpObj = { type: 'group', groupKey: gk, items: [] };
                     groupMap.set(gk, grpObj);
@@ -819,7 +962,6 @@
                     </tr>
                 `;
             }
-
             const items = [...row.items].sort((a, b) => (a.installmentInfo?.current || 0) - (b.installmentInfo?.current || 0));
             const first = items.at(0);
             const last = items.at(-1);

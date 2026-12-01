@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>四人指定分攤記帳本（墊付分離完整版）</title>
+    <title>四人指定分攤記帳本（安全自動登出完整版）</title>
     <style>
         :root { --primary: #2563eb; --primary-hover: #1d4ed8; --admin: #7c3aed; --admin-hover: #6d28d9; --bg: #f1f5f9; --card: #ffffff; --text: #1e293b; --muted: #64748b; --border: #e2e8f0; --income: #16a34a; --expense: #dc2626; }
         * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Microsoft JhengHei", sans-serif; }
@@ -142,7 +142,7 @@
             <button id="btnToggleAdminPanel" class="btn-admin" onclick="toggleAdminPanel()">⚙️ 帳號與成員管理</button>
             <button class="btn-excel" onclick="exportCSV()">📥 匯出明細</button>
             <button id="btnClearAll" class="btn-outline" style="color:var(--expense);" onclick="clearAllRecords()">🗑️ 清空帳目</button>
-            <button class="btn-logout" onclick="logout()">🚪 登出</button>
+            <button class="btn-logout" onclick="logout(false)">🚪 登出</button>
         </div>
     </header>
     <div id="adminPanel" class="admin-panel">
@@ -291,7 +291,8 @@
 </div>
 <script>
     const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbxJicYefqb0eBJrHIw_hO0s5AGqEXONV9X2npUGTt426DOIVasJJfgczAU1peCwbK_7/exec';
-    const STORAGE_USER_KEY = 'split_book_saved_user_id';
+    const STORAGE_USER_KEY = 'split_book_session_user_id';
+    const IDLE_MINUTES = 5;
 
     const MEMBER_INDICES = Array.from({ length: 4 }, (_, i) => i);
     const defaultAccounts = [
@@ -311,6 +312,7 @@
     let expandedGroups = new Set();
     let checkedOffsetKeys = new Set();
     let isBusy = false;
+    let idleTimer = null;
 
     function setSyncBadge(text, state = 'ok') {
         const el = document.getElementById('syncStatusBadge');
@@ -337,7 +339,7 @@
             setSyncBadge('☁️ 雲端已同步', 'ok');
             renderQuickAccounts();
 
-            const savedId = localStorage.getItem(STORAGE_USER_KEY);
+            const savedId = sessionStorage.getItem(STORAGE_USER_KEY);
             if (!currentUser && savedId) {
                 const found = accounts.find(a => a.id === savedId);
                 if (found) {
@@ -395,6 +397,18 @@
         if (currentUser && !isBusy) initFromCloud(true);
     }, 30000);
 
+    function resetIdleTimer() {
+        if (!currentUser) return;
+        clearTimeout(idleTimer);
+        idleTimer = setTimeout(() => {
+            if (currentUser) logout(true);
+        }, IDLE_MINUTES * 60 * 1000);
+    }
+
+    ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll'].forEach(evt => {
+        window.addEventListener(evt, resetIdleTimer, { passive: true });
+    });
+
     function getMemberName(idx) {
         const m = accounts.find(a => a.role === 'member' && a.memberIndex === idx);
         return m ? m.name : ('成員' + (idx + 1));
@@ -429,7 +443,7 @@
         }
         errEl.style.display = 'none';
         currentUser = found;
-        localStorage.setItem(STORAGE_USER_KEY, found.id);
+        sessionStorage.setItem(STORAGE_USER_KEY, found.id);
         enterApp();
     }
 
@@ -450,18 +464,23 @@
         const today = new Date().toISOString().slice(0, 10);
         if (!document.getElementById('recDate').value) document.getElementById('recDate').value = today;
 
+        resetIdleTimer();
         renderPayerOptions();
         renderCategoryOptions();
         renderSplitCheckboxes();
         renderAll();
     }
 
-    function logout() {
+    function logout(isAuto = false) {
+        clearTimeout(idleTimer);
         currentUser = null;
-        localStorage.removeItem(STORAGE_USER_KEY);
+        sessionStorage.removeItem(STORAGE_USER_KEY);
         document.getElementById('appScreen').style.display = 'none';
         document.getElementById('loginScreen').style.display = 'flex';
         renderQuickAccounts();
+        if (isAuto) {
+            alert('您已閒置超過 ' + IDLE_MINUTES + ' 分鐘，系統已自動登出！');
+        }
     }
     function switchFormMode(mode) {
         const isExpense = mode === 'expense';

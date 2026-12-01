@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>四人指定分攤記帳本（極速優化完整版）</title>
+    <title>四人指定分攤記帳本（墊付分離完整版）</title>
     <style>
         :root { --primary: #2563eb; --primary-hover: #1d4ed8; --admin: #7c3aed; --admin-hover: #6d28d9; --bg: #f1f5f9; --card: #ffffff; --text: #1e293b; --muted: #64748b; --border: #e2e8f0; --income: #16a34a; --expense: #dc2626; }
         * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Microsoft JhengHei", sans-serif; }
@@ -220,10 +220,10 @@
         </div>
     </div>
 
-    <div class="table-card">
-        <div class="table-toolbar">
+    <div class="table-card" style="margin-bottom:14px;">
+        <div class="table-toolbar" style="border-bottom:none;">
             <div style="font-weight:700; font-size:1rem; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                📋 消費與分攤明細
+                🔍 明細篩選條件
                 <span id="debtorFilterSummary" style="font-size:0.82rem; color:var(--admin); background:#faf5ff; border:1px solid #e9d5ff; padding:2px 8px; border-radius:6px; display:none;"></span>
             </div>
             <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:center; font-size:0.88rem;">
@@ -238,19 +238,50 @@
                 </label>
             </div>
         </div>
+    </div>
+
+    <div id="myPaidCard" class="table-card" style="margin-bottom:18px; border-top:4px solid var(--income); display:none;">
+        <div class="table-toolbar">
+            <div style="font-weight:700; font-size:1rem; color:var(--income);">💰 我墊付的明細（別人應付給我）</div>
+            <span id="myPaidCountBadge" style="font-size:0.82rem; color:var(--muted);"></span>
+        </div>
         <div class="table-wrap">
             <table>
                 <thead>
                     <tr>
-                        <th>日期</th>
-                        <th>墊付人</th>
-                        <th>分類</th>
-                        <th>項目備註</th>
-                        <th>總金額</th>
-                        <th>分攤對象</th>
-                        <th>每人應攤</th>
-                        <th>各成員付款狀態（點擊打勾結清）</th>
-                        <th>操作</th>
+                        <th>日期</th><th>墊付人</th><th>分類</th><th>項目備註</th><th>總金額</th><th>分攤對象</th><th>每人應攤</th><th>各成員付款狀態</th><th>操作</th>
+                    </tr>
+                </thead>
+                <tbody id="myPaidTableBody"></tbody>
+            </table>
+        </div>
+    </div>
+    <div id="otherPaidCard" class="table-card" style="border-top:4px solid var(--expense); display:none;">
+        <div class="table-toolbar">
+            <div style="font-weight:700; font-size:1rem; color:var(--expense);">💸 他人墊付的明細（點擊可勾選已付款）</div>
+            <span id="otherPaidCountBadge" style="font-size:0.82rem; color:var(--muted);"></span>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>日期</th><th>墊付人</th><th>分類</th><th>項目備註</th><th>總金額</th><th>分攤對象</th><th>每人應攤</th><th>各成員付款狀態（點擊打勾結清）</th><th>操作</th>
+                    </tr>
+                </thead>
+                <tbody id="otherPaidTableBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div id="adminAllCard" class="table-card" style="display:none;">
+        <div class="table-toolbar">
+            <div style="font-weight:700; font-size:1rem;">📋 全部消費與分攤明細（管理者總覽）</div>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>日期</th><th>墊付人</th><th>分類</th><th>項目備註</th><th>總金額</th><th>分攤對象</th><th>每人應攤</th><th>各成員付款狀態</th><th>操作</th>
                     </tr>
                 </thead>
                 <tbody id="recordTableBody"></tbody>
@@ -334,7 +365,7 @@
             renderQuickAccounts();
         };
 
-        script.src = `${GAS_API_URL}?action=load&callback=${cbName}&t=${Date.now()}`;
+        script.src = GAS_API_URL + '?action=load&callback=' + cbName + '&t=' + Date.now();
         document.body.appendChild(script);
     }
     async function pushToCloud(payload) {
@@ -366,18 +397,19 @@
 
     function getMemberName(idx) {
         const m = accounts.find(a => a.role === 'member' && a.memberIndex === idx);
-        return m ? m.name : `成員${idx + 1}`;
+        return m ? m.name : ('成員' + (idx + 1));
     }
 
     function renderQuickAccounts() {
         const container = document.getElementById('quickAccountList');
         if (!container) return;
-        container.innerHTML = accounts.map(acc => `
-            <div class="quick-chip" onclick="fillLogin('${acc.username}', '${acc.password}')">
-                <strong>${acc.role === 'admin' ? '👑 ' : '👤 '}${acc.name}</strong><br>
-                帳號: ${acc.username} / 密碼: ${acc.password}
-            </div>
-        `).join('');
+        container.innerHTML = accounts.map(acc => {
+            const icon = acc.role === 'admin' ? '👑 ' : '👤 ';
+            return `<div class="quick-chip" onclick="fillLogin('${acc.username}', '${acc.password}')">` +
+                '<strong>' + icon + acc.name + '</strong><br>' +
+                '帳號: ' + acc.username + ' / 密碼: ' + acc.password +
+            '</div>';
+        }).join('');
     }
 
     function fillLogin(u, p) {
@@ -406,7 +438,7 @@
         document.getElementById('appScreen').style.display = 'block';
 
         const badge = document.getElementById('currentUserBadge');
-        badge.textContent = currentUser.role === 'admin' ? `👑 ${currentUser.name}` : `👤 ${currentUser.name}`;
+        badge.textContent = (currentUser.role === 'admin' ? '👑 ' : '👤 ') + currentUser.name;
         badge.className = 'user-badge ' + (currentUser.role === 'admin' ? 'badge-admin' : 'badge-member');
 
         const isAdmin = currentUser.role === 'admin';
@@ -444,14 +476,15 @@
         const panel = document.getElementById('adminPanel');
         if (panel.style.display === 'none' || !panel.style.display) {
             const grid = document.getElementById('accountSettingsGrid');
-            grid.innerHTML = accounts.map((acc, i) => `
-                <div class="account-box">
-                    <div class="account-box-role">${acc.role === 'admin' ? '👑 系統管理者' : `👤 成員 #${acc.memberIndex + 1}`}</div>
-                    <input type="text" id="acc_name_${i}" value="${acc.name}" placeholder="顯示名稱">
-                    <input type="text" id="acc_user_${i}" value="${acc.username}" placeholder="登入帳號">
-                    <input type="text" id="acc_pass_${i}" value="${acc.password}" placeholder="登入密碼">
-                </div>
-            `).join('');
+            grid.innerHTML = accounts.map((acc, i) => {
+                const roleLabel = acc.role === 'admin' ? '👑 系統管理者' : ('👤 成員 #' + (acc.memberIndex + 1));
+                return '<div class="account-box">' +
+                    '<div class="account-box-role">' + roleLabel + '</div>' +
+                    '<input type="text" id="acc_name_' + i + '" value="' + acc.name + '" placeholder="顯示名稱">' +
+                    '<input type="text" id="acc_user_' + i + '" value="' + acc.username + '" placeholder="登入帳號">' +
+                    '<input type="text" id="acc_pass_' + i + '" value="' + acc.password + '" placeholder="登入密碼">' +
+                '</div>';
+            }).join('');
             panel.style.display = 'block';
         } else {
             panel.style.display = 'none';
@@ -462,11 +495,11 @@
         const updated = [];
         const usedUsernames = new Set();
         for (let i = 0; i < accounts.length; i++) {
-            const name = document.getElementById(`acc_name_${i}`).value.trim();
-            const username = document.getElementById(`acc_user_${i}`).value.trim();
-            const password = document.getElementById(`acc_pass_${i}`).value.trim();
+            const name = document.getElementById('acc_name_' + i).value.trim();
+            const username = document.getElementById('acc_user_' + i).value.trim();
+            const password = document.getElementById('acc_pass_' + i).value.trim();
             if (!name || !username || !password) { alert('所有欄位皆不可為空！'); return; }
-            if (usedUsernames.has(username)) { alert(`登入帳號「${username}」重複！`); return; }
+            if (usedUsernames.has(username)) { alert('登入帳號「' + username + '」重複！'); return; }
             usedUsernames.add(username);
             updated.push({ ...accounts[i], name, username, password });
         }
@@ -479,7 +512,7 @@
 
     function renderPayerOptions() {
         const members = accounts.filter(a => a.role === 'member');
-        const optionsHtml = members.map(m => `<option value="${m.memberIndex}">${m.name}</option>`).join('');
+        const optionsHtml = members.map(m => '<option value="' + m.memberIndex + '">' + m.name + '</option>').join('');
 
         const sel = document.getElementById('recPayer');
         sel.innerHTML = optionsHtml;
@@ -511,18 +544,18 @@
         const filterDeb = document.getElementById('filterDebtor');
         if (filterDeb) {
             const prevFilter = filterDeb.value || 'all';
-            filterDeb.innerHTML = `<option value="all">👤 欠款人：全部</option>` + members.map(m => `<option value="${m.memberIndex}">👤 欠款人：${m.name}</option>`).join('');
+            filterDeb.innerHTML = '<option value="all">👤 欠款人：全部</option>' + members.map(m => '<option value="' + m.memberIndex + '">👤 欠款人：' + m.name + '</option>').join('');
             filterDeb.value = prevFilter;
         }
     }
     function renderCategoryOptions() {
         const sel = document.getElementById('recCategory');
         const prev = sel.value;
-        sel.innerHTML = categories.map(c => `<option value="${c}">${c}</option>`).join('');
+        sel.innerHTML = categories.map(c => '<option value="' + c + '">' + c + '</option>').join('');
         if (categories.includes(prev)) sel.value = prev;
-        document.getElementById('catTagList').innerHTML = categories.map(c => `
-            <span class="cat-tag">${c} <button type="button" onclick="removeCategory('${c}')">×</button></span>
-        `).join('');
+        document.getElementById('catTagList').innerHTML = categories.map(c =>
+            `<span class="cat-tag">${c} <button type="button" onclick="removeCategory('${c}')">×</button></span>`
+        ).join('');
     }
 
     function toggleCatManager() {
@@ -553,9 +586,9 @@
         const members = accounts.filter(a => a.role === 'member');
         document.getElementById('splitCheckboxes').innerHTML = members.map(m => {
             const active = selectedSplitIndices.includes(m.memberIndex);
-            return `<label class="split-chip ${active ? 'active' : ''}">
-                <input type="checkbox" ${active ? 'checked' : ''} onchange="toggleSplitMember(${m.memberIndex})"> ${m.name}
-            </label>`;
+            return `<label class="split-chip ${active ? 'active' : ''}">` +
+                `<input type="checkbox" ${active ? 'checked' : ''} onchange="toggleSplitMember(${m.memberIndex})"> ` + m.name +
+            '</label>';
         }).join('');
         updateSplitPreview();
     }
@@ -585,9 +618,9 @@
         if (amt > 0 && cnt > 0) {
             if (inst > 1) {
                 const perInst = Math.round(amt / inst);
-                el.textContent = `分 ${inst} 期（每期約 $${perInst}），${cnt} 人均攤每人每期約 $${Math.round(perInst / cnt)}`;
+                el.textContent = '分 ' + inst + ' 期（每期約 $' + perInst + '），' + cnt + ' 人均攤每人每期約 $' + Math.round(perInst / cnt);
             } else {
-                el.textContent = `共 ${cnt} 人均攤，每人 $${Math.round(amt / cnt)}`;
+                el.textContent = '共 ' + cnt + ' 人均攤，每人 $' + Math.round(amt / cnt);
             }
         } else {
             el.textContent = '';
@@ -597,7 +630,10 @@
         const [y, m, d] = dateStr.split('-').map(Number);
         const dt = new Date(y, m - 1 + monthsToAdd, d);
         if (dt.getMonth() !== (((m - 1 + monthsToAdd) % 12) + 12) % 12) dt.setDate(0);
-        return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+        const yy = dt.getFullYear();
+        const mm = String(dt.getMonth() + 1).padStart(2, '0');
+        const dd = String(dt.getDate()).padStart(2, '0');
+        return yy + '-' + mm + '-' + dd;
     }
 
     function addRecord() {
@@ -620,7 +656,7 @@
         const baseInstAmount = Math.floor(amount / installments);
         const remainder = amount - (baseInstAmount * installments);
         const baseTimestamp = Date.now();
-        const groupId = installments > 1 ? `grp_${baseTimestamp}` : null;
+        const groupId = installments > 1 ? ('grp_' + baseTimestamp) : null;
         const newItems = [];
 
         for (let i = 0; i < installments; i++) {
@@ -631,7 +667,7 @@
                 debtor: idx, amount: perShare, isSettled: false, settledAt: null
             }));
             newItems.push({
-                id: `tx_${baseTimestamp}_${i}`,
+                id: 'tx_' + baseTimestamp + '_' + i,
                 groupId,
                 date: currentInstDate,
                 payer,
@@ -660,7 +696,7 @@
         const bar = document.getElementById('offsetSummaryBar');
 
         if (selfIdx === partnerIdx) {
-            area.innerHTML = `<div style="color:var(--expense); padding:10px;">⚠️ 請選擇兩位不同的成員進行互相對扣！</div>`;
+            area.innerHTML = '<div style="color:var(--expense); padding:10px;">⚠️ 請選擇兩位不同的成員進行互相對扣！</div>';
             bar.innerHTML = '';
             return;
         }
@@ -671,9 +707,9 @@
         records.forEach(r => {
             (r.splits || []).forEach(sp => {
                 if (sp.isSettled) return;
-                const instLabel = r.installmentInfo ? ` (第${r.installmentInfo.current}/${r.installmentInfo.total}期)` : '';
-                const label = `${r.date}｜${r.category}${r.note ? '：' + r.note : ''}${instLabel}`;
-                const key = `${r.id}::${sp.debtor}`;
+                const instLabel = r.installmentInfo ? (' (第' + r.installmentInfo.current + '/' + r.installmentInfo.total + '期)') : '';
+                const label = r.date + '｜' + r.category + (r.note ? ('：' + r.note) : '') + instLabel;
+                const key = r.id + '::' + sp.debtor;
                 if (r.payer === selfIdx && sp.debtor === partnerIdx) {
                     partnerOwesSelf.push({ key, recId: r.id, debtor: sp.debtor, amount: sp.amount, label });
                 } else if (r.payer === partnerIdx && sp.debtor === selfIdx) {
@@ -687,23 +723,22 @@
 
         const renderList = (list, emptyText) => list.length ? list.map(it => {
             const isChk = checkedOffsetKeys.has(it.key);
-            return `<label class="offset-item ${isChk ? 'checked' : ''}">
-                <input type="checkbox" ${isChk ? 'checked' : ''} onchange="toggleOffsetCheck('${it.key}')">
-                <span style="flex:1;">${it.label}</span>
-                <strong>$${it.amount}</strong>
-            </label>`;
-        }).join('') : `<div style="color:var(--muted); font-size:0.84rem; padding:8px 0;">${emptyText}</div>`;
+            return `<label class="offset-item ${isChk ? 'checked' : ''}">` +
+                `<input type="checkbox" ${isChk ? 'checked' : ''} onchange="toggleOffsetCheck('${it.key}')">` +
+                '<span style="flex:1;">' + it.label + '</span>' +
+                '<strong>$' + it.amount + '</strong>' +
+            '</label>';
+        }).join('') : ('<div style="color:var(--muted); font-size:0.84rem; padding:8px 0;">' + emptyText + '</div>');
 
-        area.innerHTML = `
-            <div class="offset-col">
-                <div class="offset-col-title text-green"><span>💰 ${getMemberName(partnerIdx)} 欠 ${getMemberName(selfIdx)} 的未結明細</span></div>
-                ${renderList(partnerOwesSelf, '目前無未結清明細')}
-            </div>
-            <div class="offset-col">
-                <div class="offset-col-title text-red"><span>💸 ${getMemberName(selfIdx)} 欠 ${getMemberName(partnerIdx)} 的未結明細</span></div>
-                ${renderList(selfOwesPartner, '目前無未結清明細')}
-            </div>
-        `;
+        area.innerHTML =
+            '<div class="offset-col">' +
+                '<div class="offset-col-title text-green"><span>💰 ' + getMemberName(partnerIdx) + ' 欠 ' + getMemberName(selfIdx) + ' 的未結明細</span></div>' +
+                renderList(partnerOwesSelf, '目前無未結清明細') +
+            '</div>' +
+            '<div class="offset-col">' +
+                '<div class="offset-col-title text-red"><span>💸 ' + getMemberName(selfIdx) + ' 欠 ' + getMemberName(partnerIdx) + ' 的未結明細</span></div>' +
+                renderList(selfOwesPartner, '目前無未結清明細') +
+            '</div>';
 
         const sumPartnerOwes = partnerOwesSelf.filter(x => checkedOffsetKeys.has(x.key)).reduce((s, x) => s + x.amount, 0);
         const sumSelfOwes = selfOwesPartner.filter(x => checkedOffsetKeys.has(x.key)).reduce((s, x) => s + x.amount, 0);
@@ -711,18 +746,18 @@
 
         let diffText = '請勾選兩邊要互相抵銷的明細';
         if (sumPartnerOwes > 0 || sumSelfOwes > 0) {
-            if (diff > 0) diffText = `互抵後：${getMemberName(partnerIdx)} 仍欠 ${getMemberName(selfIdx)} <strong>$${diff}</strong>（將自動產生差額帳目）`;
-            else if (diff < 0) diffText = `互抵後：${getMemberName(selfIdx)} 仍欠 ${getMemberName(partnerIdx)} <strong>$${-diff}</strong>（將自動產生差額帳目）`;
-            else diffText = `✨ 兩邊金額完全相等（$${sumPartnerOwes}），抵銷後餘額為 $0！`;
+            if (diff > 0) diffText = '互抵後：' + getMemberName(partnerIdx) + ' 仍欠 ' + getMemberName(selfIdx) + ' <strong>$' + diff + '</strong>（將自動產生差額帳目）';
+            else if (diff < 0) diffText = '互抵後：' + getMemberName(selfIdx) + ' 仍欠 ' + getMemberName(partnerIdx) + ' <strong>$' + (-diff) + '</strong>（將自動產生差額帳目）';
+            else diffText = '✨ 兩邊金額完全相等（$' + sumPartnerOwes + '），抵銷後餘額為 $0！';
         }
 
-        bar.innerHTML = `
-            <div style="font-size:0.88rem;">
-                已選：${getMemberName(partnerIdx)}欠款 <strong>$${sumPartnerOwes}</strong> ⇄ ${getMemberName(selfIdx)}欠款 <strong>$${sumSelfOwes}</strong><br>
-                <span style="color:var(--admin);">${diffText}</span>
-            </div>
-            <button type="button" class="btn-admin" ${(sumPartnerOwes === 0 && sumSelfOwes === 0) ? 'disabled' : ''} onclick="executeCheckedOffset()">✅ 確認抵銷所選明細</button>
-        `;
+        const btnDisabled = (sumPartnerOwes === 0 && sumSelfOwes === 0) ? 'disabled' : '';
+        bar.innerHTML =
+            '<div style="font-size:0.88rem;">' +
+                '已選：' + getMemberName(partnerIdx) + '欠款 <strong>$' + sumPartnerOwes + '</strong> ⇄ ' + getMemberName(selfIdx) + '欠款 <strong>$' + sumSelfOwes + '</strong><br>' +
+                '<span style="color:var(--admin);">' + diffText + '</span>' +
+            '</div>' +
+            '<button type="button" class="btn-admin" ' + btnDisabled + ' onclick="executeCheckedOffset()">✅ 確認抵銷所選明細</button>';
     }
 
     function toggleOffsetCheck(key) {
@@ -740,11 +775,11 @@
         let sumSelfOwes = 0;
         const now = new Date();
         const dateStr = now.toISOString().slice(0, 10);
-        const timeTag = `${now.getMonth() + 1}/${now.getDate()} 已抵銷`;
+        const timeTag = (now.getMonth() + 1) + '/' + now.getDate() + ' 已抵銷';
 
         records.forEach(r => {
             (r.splits || []).forEach(sp => {
-                const key = `${r.id}::${sp.debtor}`;
+                const key = r.id + '::' + sp.debtor;
                 if (!sp.isSettled && checkedOffsetKeys.has(key)) {
                     if (r.payer === selfIdx && sp.debtor === partnerIdx) sumPartnerOwes += sp.amount;
                     if (r.payer === partnerIdx && sp.debtor === selfIdx) sumSelfOwes += sp.amount;
@@ -754,13 +789,13 @@
 
         const diff = sumPartnerOwes - sumSelfOwes;
         const msg = diff === 0
-            ? `確定將這 ${checkedOffsetKeys.size} 筆明細（雙方各 $${sumPartnerOwes}）全部抵銷結清嗎？`
-            : `確定抵銷所選的 ${checkedOffsetKeys.size} 筆明細嗎？\n互抵後將自動產生一筆 $${Math.abs(diff)} 的未結清差額帳目。`;
+            ? ('確定將這 ' + checkedOffsetKeys.size + ' 筆明細（雙方各 $' + sumPartnerOwes + '）全部抵銷結清嗎？')
+            : ('確定抵銷所選的 ' + checkedOffsetKeys.size + ' 筆明細嗎？\n互抵後將自動產生一筆 $' + Math.abs(diff) + ' 的未結清差額帳目。');
         if (!confirm(msg)) return;
 
         records.forEach(r => {
             (r.splits || []).forEach(sp => {
-                const key = `${r.id}::${sp.debtor}`;
+                const key = r.id + '::' + sp.debtor;
                 if (!sp.isSettled && checkedOffsetKeys.has(key)) {
                     sp.isSettled = true;
                     sp.settledAt = timeTag;
@@ -772,13 +807,14 @@
             const creditor = diff > 0 ? selfIdx : partnerIdx;
             const debtor = diff > 0 ? partnerIdx : selfIdx;
             const remAmt = Math.abs(diff);
+            const autoNote = userNote ? (userNote + '（互抵後差額）') : (getMemberName(selfIdx) + '與' + getMemberName(partnerIdx) + '互抵後餘額');
             records = [{
-                id: `tx_${Date.now()}_rem`,
+                id: 'tx_' + Date.now() + '_rem',
                 groupId: null,
                 date: dateStr,
                 payer: creditor,
                 category: '抵銷餘額',
-                note: userNote ? `${userNote}（互抵後差額）` : `${getMemberName(selfIdx)}與${getMemberName(partnerIdx)}互抵後餘額`,
+                note: autoNote,
                 amount: remAmt,
                 installmentInfo: null,
                 participants: [debtor, creditor],
@@ -818,7 +854,9 @@
         } else {
             sp.isSettled = true;
             const now = new Date();
-            sp.settledAt = `${now.getMonth() + 1}/${now.getDate()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+            const hh = String(now.getHours()).padStart(2, '0');
+            const mm = String(now.getMinutes()).padStart(2, '0');
+            sp.settledAt = (now.getMonth() + 1) + '/' + now.getDate() + ' ' + hh + ':' + mm;
         }
 
         pushToCloud({ records });
@@ -833,7 +871,7 @@
     }
 
     function deleteGroup(ids) {
-        if (!confirm(`確定要整組刪除這 ${ids.length} 期分期紀錄嗎？`)) return;
+        if (!confirm('確定要整組刪除這 ' + ids.length + ' 期分期紀錄嗎？')) return;
         records = records.filter(r => !ids.includes(r.id));
         pushToCloud({ records });
         renderAll();
@@ -849,16 +887,17 @@
 
     function renderSplitsHtml(r) {
         if (!r.splits || r.splits.length === 0) return '<span style="color:var(--muted); font-size:0.82rem;">個人消費（無需分攤）</span>';
-        return `<div class="split-status-list">` + r.splits.map(sp => {
+        return '<div class="split-status-list">' + r.splits.map(sp => {
             const canEdit = (currentUser.role === 'admin') || (currentUser.role === 'member' && sp.debtor === currentUser.memberIndex);
             const cls = sp.isSettled ? 'settled' : 'unsettled';
             const roCls = canEdit ? '' : 'readonly';
             const clickAttr = canEdit ? `onclick="toggleSettle('${r.id}', ${sp.debtor})"` : '';
-            const timeTag = sp.isSettled && sp.settledAt ? ` (${sp.settledAt})` : '';
-            return `<div class="split-status-item ${cls} ${roCls}" ${clickAttr}>
-                ${sp.isSettled ? '☑️' : '⬜'} ${getMemberName(sp.debtor)} $${sp.amount}${timeTag}
-            </div>`;
-        }).join('') + `</div>`;
+            const timeTag = sp.isSettled && sp.settledAt ? (' (' + sp.settledAt + ')') : '';
+            const icon = sp.isSettled ? '☑️ ' : '⬜ ';
+            return `<div class="split-status-item ${cls} ${roCls}" ${clickAttr}>` +
+                icon + getMemberName(sp.debtor) + ' $' + sp.amount + timeTag +
+            '</div>';
+        }).join('') + '</div>';
     }
 
     function renderAll() {
@@ -878,48 +917,31 @@
 
         const dash = document.getElementById('dashboardArea');
         if (currentUser.role === 'admin') {
-            dash.innerHTML = `<div class="summary-grid">` + MEMBER_INDICES.map(idx => {
+            dash.innerHTML = '<div class="summary-grid">' + MEMBER_INDICES.map(idx => {
                 const recvEntries = Object.entries(recvMap[idx]);
                 const payEntries = Object.entries(payMap[idx]);
                 const recvSum = recvEntries.reduce((acc, [, v]) => acc + v, 0);
                 const paySum = payEntries.reduce((acc, [, v]) => acc + v, 0);
-                return `
-                    <div class="member-card">
-                        <div class="member-card-header">
-                            <span class="member-name">👤 ${getMemberName(idx)}</span>
-                            <span style="font-size:0.82rem; color:var(--muted);">累計墊付 $${paidTotal[idx]}</span>
-                        </div>
-                        <div class="box-receive">
-                            <div class="box-title text-green"><span>待收款（未結清）</span><span>$${recvSum}</span></div>
-                            ${recvEntries.length ? `<div class="detail-list">` + recvEntries.map(([d, amt]) => `<div class="detail-item"><span>${getMemberName(Number(d))} 應付</span><strong>$${amt}</strong></div>`).join('') + `</div>` : ''}
-                        </div>
-                        <div class="box-pay">
-                            <div class="box-title text-red"><span>待付款（未結清）</span><span>$${paySum}</span></div>
-                            ${payEntries.length ? `<div class="detail-list">` + payEntries.map(([p, amt]) => `<div class="detail-item"><span>應付 ${getMemberName(Number(p))}</span><strong>$${amt}</strong></div>`).join('') + `</div>` : ''}
-                        </div>
-                    </div>
-                `;
-            }).join('') + `</div>`;
+                const recvHtml = recvEntries.length ? ('<div class="detail-list">' + recvEntries.map(([d, amt]) => '<div class="detail-item"><span>' + getMemberName(Number(d)) + ' 應付</span><strong>$' + amt + '</strong></div>').join('') + '</div>') : '';
+                const payHtml = payEntries.length ? ('<div class="detail-list">' + payEntries.map(([p, amt]) => '<div class="detail-item"><span>應付 ' + getMemberName(Number(p)) + '</span><strong>$' + amt + '</strong></div>').join('') + '</div>') : '';
+                return '<div class="member-card">' +
+                    '<div class="member-card-header"><span class="member-name">👤 ' + getMemberName(idx) + '</span><span style="font-size:0.82rem; color:var(--muted);">累計墊付 $' + paidTotal[idx] + '</span></div>' +
+                    '<div class="box-receive"><div class="box-title text-green"><span>待收款（未結清）</span><span>$' + recvSum + '</span></div>' + recvHtml + '</div>' +
+                    '<div class="box-pay"><div class="box-title text-red"><span>待付款（未結清）</span><span>$' + paySum + '</span></div>' + payHtml + '</div>' +
+                '</div>';
+            }).join('') + '</div>';
         } else {
             const idx = currentUser.memberIndex;
             const recvEntries = Object.entries(recvMap[idx]);
             const payEntries = Object.entries(payMap[idx]);
             const recvSum = recvEntries.reduce((acc, [, v]) => acc + v, 0);
             const paySum = payEntries.reduce((acc, [, v]) => acc + v, 0);
-            dash.innerHTML = `
-                <div class="personal-dashboard">
-                    <div class="personal-card" style="border-left:4px solid var(--income);">
-                        <div style="font-size:0.9rem; font-weight:700; color:var(--income);">💰 我目前待收款總額</div>
-                        <div class="personal-big-num text-green">$${recvSum}</div>
-                        ${recvEntries.length ? `<div class="detail-list">` + recvEntries.map(([d, amt]) => `<div class="detail-item"><span>${getMemberName(Number(d))} 尚未付給我</span><strong>$${amt}</strong></div>`).join('') + `</div>` : '<div style="font-size:0.85rem; color:var(--muted);">目前無待收款項</div>'}
-                    </div>
-                    <div class="personal-card" style="border-left:4px solid var(--expense);">
-                        <div style="font-size:0.9rem; font-weight:700; color:var(--expense);">💸 我目前待付款總額</div>
-                        <div class="personal-big-num text-red">$${paySum}</div>
-                        ${payEntries.length ? `<div class="detail-list">` + payEntries.map(([p, amt]) => `<div class="detail-item"><span>我尚未付給 ${getMemberName(Number(p))}</span><strong>$${amt}</strong></div>`).join('') + `</div>` : '<div style="font-size:0.85rem; color:var(--muted);">目前無待付款項</div>'}
-                    </div>
-                </div>
-            `;
+            const recvHtml = recvEntries.length ? ('<div class="detail-list">' + recvEntries.map(([d, amt]) => '<div class="detail-item"><span>' + getMemberName(Number(d)) + ' 尚未付給我</span><strong>$' + amt + '</strong></div>').join('') + '</div>') : '<div style="font-size:0.85rem; color:var(--muted);">目前無待收款項</div>';
+            const payHtml = payEntries.length ? ('<div class="detail-list">' + payEntries.map(([p, amt]) => '<div class="detail-item"><span>我尚未付給 ' + getMemberName(Number(p)) + '</span><strong>$' + amt + '</strong></div>').join('') + '</div>') : '<div style="font-size:0.85rem; color:var(--muted);">目前無待付款項</div>';
+            dash.innerHTML = '<div class="personal-dashboard">' +
+                '<div class="personal-card" style="border-left:4px solid var(--income);"><div style="font-size:0.9rem; font-weight:700; color:var(--income);">💰 我目前待收款總額</div><div class="personal-big-num text-green">$' + recvSum + '</div>' + recvHtml + '</div>' +
+                '<div class="personal-card" style="border-left:4px solid var(--expense);"><div style="font-size:0.9rem; font-weight:700; color:var(--expense);">💸 我目前待付款總額</div><div class="personal-big-num text-red">$' + paySum + '</div>' + payHtml + '</div>' +
+            '</div>';
         }
         const onlyUnsettled = document.getElementById('filterUnsettled').checked;
         const onlyMe = (currentUser.role === 'member') && document.getElementById('filterOnlyMe').checked;
@@ -955,15 +977,40 @@
                 sumBadge.style.display = 'none';
             }
         }
-        const tbody = document.getElementById('recordTableBody');
-        if (!filtered.length) {
-            tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; color:var(--muted); padding:24px;">目前尚無符合條件的消費紀錄</td></tr>';
-            return;
+
+        const myPaidCard = document.getElementById('myPaidCard');
+        const otherPaidCard = document.getElementById('otherPaidCard');
+        const adminAllCard = document.getElementById('adminAllCard');
+
+        if (currentUser.role === 'admin') {
+            myPaidCard.style.display = 'none';
+            otherPaidCard.style.display = 'none';
+            adminAllCard.style.display = 'block';
+            document.getElementById('recordTableBody').innerHTML = buildTableRowsHtml(filtered, '目前尚無符合條件的消費紀錄');
+        } else {
+            const me = currentUser.memberIndex;
+            const myPaidList = filtered.filter(r => r.payer === me);
+            const otherPaidList = filtered.filter(r => r.payer !== me);
+
+            myPaidCard.style.display = 'block';
+            otherPaidCard.style.display = 'block';
+            adminAllCard.style.display = 'none';
+
+            document.getElementById('myPaidCountBadge').textContent = '共 ' + myPaidList.length + ' 筆';
+            document.getElementById('otherPaidCountBadge').textContent = '共 ' + otherPaidList.length + ' 筆';
+            document.getElementById('myPaidTableBody').innerHTML = buildTableRowsHtml(myPaidList, '目前尚無由您墊付的消費紀錄');
+            document.getElementById('otherPaidTableBody').innerHTML = buildTableRowsHtml(otherPaidList, '目前尚無他人墊付的消費紀錄');
+        }
+    }
+
+    function buildTableRowsHtml(list, emptyMsg) {
+        if (!list.length) {
+            return '<tr><td colspan="9" style="text-align:center; color:var(--muted); padding:24px;">' + emptyMsg + '</td></tr>';
         }
 
         const displayRows = [];
         const groupMap = new Map();
-        filtered.forEach(r => {
+        list.forEach(r => {
             const gk = r.installmentInfo ? (r.groupId || (r.payer + '_' + r.note + '_' + r.installmentInfo.total)) : null;
             if (!gk) displayRows.push({ type: 'single', record: r });
             else {
@@ -976,7 +1023,7 @@
             }
         });
 
-        tbody.innerHTML = displayRows.map(row => {
+        return displayRows.map(row => {
             if (row.type === 'single') {
                 const r = row.record;
                 const partNames = r.participants.map(i => getMemberName(i)).join('、');
@@ -1050,6 +1097,7 @@
             return mainHtml + subRowsHtml;
         }).join('');
     }
+
     function exportCSV() {
         if (!records.length) { alert('目前沒有可匯出的資料！'); return; }
         let csv = '\uFEFF日期,墊付人,分類,備註,期數,總金額,每人應攤,分攤明細與狀態\n';

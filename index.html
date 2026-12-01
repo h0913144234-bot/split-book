@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>四人指定分攤記帳本（防覆蓋＋一鍵全清＋自訂分攤版）</title>
+    <title>四人指定分攤記帳本（最終旗艦版）</title>
     <style>
         :root { --primary: #2563eb; --primary-hover: #1d4ed8; --admin: #7c3aed; --admin-hover: #6d28d9; --bg: #f1f5f9; --card: #ffffff; --text: #1e293b; --muted: #64748b; --border: #e2e8f0; --income: #16a34a; --expense: #dc2626; }
         * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Microsoft JhengHei", sans-serif; }
@@ -43,8 +43,8 @@
         .btn-outline { background: white; border: 1px solid var(--border); color: var(--text); }
         .btn-logout { background: #fee2e2; color: var(--expense); font-weight: 600; }
         .btn-danger-sm { background: #fee2e2; color: var(--expense); padding: 4px 8px; font-size: 0.8rem; }
+        .btn-edit-sm { background: #e0f2fe; color: #0369a1; padding: 4px 8px; font-size: 0.8rem; margin-right: 4px; }
         .btn-settle-all { background: #dcfce7; color: #15803d; border: 1px solid #86efac; padding: 2px 7px; font-size: 0.74rem; border-radius: 6px; font-weight: 700; }
-        .btn-settle-all:hover { background: #bbf7d0; }
         .admin-panel { background: #faf5ff; border: 1px solid #e9d5ff; border-radius: 12px; padding: 16px; margin-bottom: 18px; display: none; }
         .admin-panel h3 { margin: 0 0 12px 0; font-size: 1.05rem; color: var(--admin); }
         .account-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
@@ -91,7 +91,6 @@
         .offset-col { background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
         .offset-col-title { font-size: 0.9rem; font-weight: 700; margin-bottom: 8px; display: flex; justify-content: space-between; }
         .offset-item { display: flex; align-items: flex-start; gap: 8px; background: white; border: 1px solid var(--border); padding: 8px 10px; border-radius: 8px; margin-bottom: 6px; cursor: pointer; font-size: 0.85rem; }
-        .offset-item:hover { border-color: var(--admin); }
         .offset-item.checked { background: #faf5ff; border-color: var(--admin); }
         .offset-summary-bar { background: #f3e8ff; border: 1px solid #d8b4fe; border-radius: 10px; padding: 12px 16px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
         .table-card { background: var(--card); border-radius: 12px; border: 1px solid var(--border); overflow: hidden; }
@@ -111,6 +110,10 @@
         .sub-row td { padding-top: 8px; padding-bottom: 8px; font-size: 0.84rem; border-bottom: 1px dashed #cbd5e1; }
         .dash-sub-items { margin: 4px 0 6px 6px; padding: 5px 8px; border-left: 2px solid rgba(0,0,0,0.14); background: #f8fafc; border-radius: 6px; max-height: 115px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; color: #475569; }
         .dash-sub-row { display: flex; justify-content: space-between; gap: 8px; }
+        .modal-overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 999; }
+        .modal-box { background: white; width: 100%; max-width: 460px; border-radius: 14px; padding: 22px; box-shadow: 0 20px 35px rgba(0,0,0,0.18); border: 1px solid var(--border); }
+        .modal-title { margin: 0 0 14px 0; font-size: 1.15rem; font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
+        .modal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     </style>
 </head>
 <body>
@@ -246,7 +249,14 @@
                 🔍 明細篩選條件
                 <span id="debtorFilterSummary" style="font-size:0.82rem; color:var(--admin); background:#faf5ff; border:1px solid #e9d5ff; padding:2px 8px; border-radius:6px; display:none;"></span>
             </div>
-            <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:center; font-size:0.88rem;">
+            <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; font-size:0.88rem;">
+                <input type="text" id="filterKeyword" oninput="renderAll()" placeholder="🔎 搜尋備註或金額..." style="padding:5px 9px; border:1px solid var(--border); border-radius:6px; font-size:0.86rem; width:155px;">
+                <select id="filterMonth" onchange="renderAll()" style="padding:5px 8px; border:1px solid var(--border); border-radius:6px; font-size:0.86rem; background:white;">
+                    <option value="all">📅 月份：全部</option>
+                </select>
+                <select id="filterCategory" onchange="renderAll()" style="padding:5px 8px; border:1px solid var(--border); border-radius:6px; font-size:0.86rem; background:white;">
+                    <option value="all">🏷️ 分類：全部</option>
+                </select>
                 <select id="filterDebtor" onchange="renderAll()" style="padding:5px 8px; border:1px solid var(--border); border-radius:6px; font-size:0.86rem; background:white;">
                     <option value="all">👤 欠款人：全部</option>
                 </select>
@@ -306,6 +316,38 @@
                 </thead>
                 <tbody id="recordTableBody"></tbody>
             </table>
+        </div>
+    </div>
+
+    <div id="editModal" class="modal-overlay" onclick="if(event.target===this) closeEditModal()">
+        <div class="modal-box">
+            <h3 class="modal-title">
+                <span>✏️ 編輯消費紀錄</span>
+                <button type="button" class="btn-outline" style="padding:3px 9px;" onclick="closeEditModal()">✕</button>
+            </h3>
+            <input type="hidden" id="editRecId">
+            <div class="modal-grid">
+                <div class="form-group">
+                    <label>消費日期</label>
+                    <input type="date" id="editDate">
+                </div>
+                <div class="form-group">
+                    <label>消費分類</label>
+                    <select id="editCategory"></select>
+                </div>
+                <div class="form-group" style="grid-column: 1 / -1;">
+                    <label>項目備註</label>
+                    <input type="text" id="editNote" placeholder="輸入項目名稱或備註">
+                </div>
+                <div class="form-group" style="grid-column: 1 / -1;">
+                    <label>總金額（均攤紀錄修改金額會自動重算每人應攤，並保留已付款狀態）</label>
+                    <input type="number" id="editAmount" min="1">
+                </div>
+            </div>
+            <div style="margin-top:16px; display:flex; justify-content:flex-end; gap:8px;">
+                <button type="button" class="btn-outline" onclick="closeEditModal()">取消</button>
+                <button type="button" class="btn-primary" onclick="saveEditRecord()">💾 儲存修改</button>
+            </div>
         </div>
     </div>
 </div>
@@ -1220,6 +1262,7 @@
                 '</div>';
             }).join('') + '</div>';
         };
+
         const dash = document.getElementById('dashboardArea');
         if (currentUser.role === 'admin') {
             dash.innerHTML = '<div class="summary-grid">' + MEMBER_INDICES.map(idx => {
@@ -1246,15 +1289,38 @@
                 '<div class="personal-card" style="border-left:4px solid var(--expense);"><div style="font-size:0.9rem; font-weight:700; color:var(--expense);">💸 我目前待付款總額</div><div class="personal-big-num text-red">' + dollar + paySum + '</div>' + payHtml + '</div>' +
             '</div>';
         }
+        const filterMonthEl = document.getElementById('filterMonth');
+        if (filterMonthEl) {
+            const prevM = filterMonthEl.value || 'all';
+            const months = [...new Set(records.map(r => (r.date || '').slice(0, 7)).filter(Boolean))].sort().reverse();
+            filterMonthEl.innerHTML = '<option value="all">📅 月份：全部</option>' + months.map(m => '<option value="' + m + '">📅 ' + m + '</option>').join('');
+            filterMonthEl.value = months.includes(prevM) ? prevM : 'all';
+        }
+
+        const filterCatEl = document.getElementById('filterCategory');
+        if (filterCatEl) {
+            const prevC = filterCatEl.value || 'all';
+            filterCatEl.innerHTML = '<option value="all">🏷️ 分類：全部</option>' + categories.map(c => '<option value="' + c + '">🏷️ ' + c + '</option>').join('');
+            filterCatEl.value = (prevC === 'all' || categories.includes(prevC)) ? prevC : 'all';
+        }
 
         const onlyUnsettled = document.getElementById('filterUnsettled').checked;
         const onlyMe = (currentUser.role === 'member') && document.getElementById('filterOnlyMe').checked;
         const filterDebtorVal = document.getElementById('filterDebtor') ? document.getElementById('filterDebtor').value : 'all';
+        const filterMonthVal = filterMonthEl ? filterMonthEl.value : 'all';
+        const filterCatVal = filterCatEl ? filterCatEl.value : 'all';
+        const kw = document.getElementById('filterKeyword') ? document.getElementById('filterKeyword').value.trim().toLowerCase() : '';
 
         const filtered = records.filter(r => {
             if (onlyMe) {
                 const me = currentUser.memberIndex;
                 if (r.payer !== me && !r.participants.includes(me)) return false;
+            }
+            if (filterMonthVal !== 'all' && !(r.date || '').startsWith(filterMonthVal)) return false;
+            if (filterCatVal !== 'all' && r.category !== filterCatVal) return false;
+            if (kw) {
+                const textPool = ((r.note || '') + ' ' + (r.category || '') + ' ' + r.amount + ' ' + getMemberName(r.payer)).toLowerCase();
+                if (!textPool.includes(kw)) return false;
             }
             if (filterDebtorVal !== 'all') {
                 const targetDebtor = Number(filterDebtorVal);
@@ -1334,7 +1400,7 @@
                 const canDel = (currentUser.role === 'admin') || (currentUser.role === 'member' && currentUser.memberIndex === r.payer);
                 const noteText = r.note || '<span style="color:#94a3b8;">-</span>';
                 const perShareText = r.isCustomSplit ? '<span style="font-size:0.78rem; color:var(--admin);">自訂金額</span>' : (dollar + r.perShare);
-                const delBtn = canDel ? `<button class="btn-danger-sm" onclick="deleteRecord('${r.id}')">刪除</button>` : '-';
+                const delBtn = canDel ? `<button class="btn-edit-sm" onclick="openEditModal('${r.id}')">編輯</button><button class="btn-danger-sm" onclick="deleteRecord('${r.id}')">刪除</button>` : '-';
                 return '<tr>' +
                     '<td style="white-space:nowrap;">' + r.date + '</td>' +
                     '<td><strong>' + getMemberName(r.payer) + '</strong></td>' +
@@ -1344,7 +1410,7 @@
                     '<td>' + partNames + '</td>' +
                     '<td>' + perShareText + '</td>' +
                     '<td>' + renderSplitsHtml(r) + '</td>' +
-                    '<td>' + delBtn + '</td>' +
+                    '<td style="white-space:nowrap;">' + delBtn + '</td>' +
                 '</tr>';
             }
 
@@ -1381,13 +1447,13 @@
                 '<td>' + partNames + '</td>' +
                 '<td>' + perShareGrpText + '</td>' +
                 '<td>' + statusColHtml + '</td>' +
-                '<td>' + grpDelBtn + '</td>' +
+                '<td style="white-space:nowrap;">' + grpDelBtn + '</td>' +
             '</tr>';
 
             if (!isExpanded) return mainHtml;
 
             const subRowsHtml = items.map(it => {
-                const subDelBtn = canDel ? `<button class="btn-danger-sm" onclick="deleteRecord('${it.id}')">刪單期</button>` : '-';
+                const subDelBtn = canDel ? `<button class="btn-edit-sm" onclick="openEditModal('${it.id}')">編輯</button><button class="btn-danger-sm" onclick="deleteRecord('${it.id}')">刪單期</button>` : '-';
                 const subPerShare = it.isCustomSplit ? '自訂' : (dollar + it.perShare);
                 return '<tr class="sub-row">' +
                     '<td style="padding-left:22px;">↳ ' + it.date + '</td>' +
@@ -1398,12 +1464,76 @@
                     '<td>' + partNames + '</td>' +
                     '<td>' + subPerShare + '</td>' +
                     '<td>' + renderSplitsHtml(it) + '</td>' +
-                    '<td>' + subDelBtn + '</td>' +
+                    '<td style="white-space:nowrap;">' + subDelBtn + '</td>' +
                 '</tr>';
             }).join('');
 
             return mainHtml + subRowsHtml;
         }).join('');
+    }
+    function openEditModal(recId) {
+        const rec = records.find(r => r.id === recId);
+        if (!rec) return;
+        const canEdit = (currentUser.role === 'admin') || (currentUser.role === 'member' && currentUser.memberIndex === rec.payer);
+        if (!canEdit) { alert('僅限墊付人本人或系統管理者可編輯！'); return; }
+
+        document.getElementById('editRecId').value = rec.id;
+        document.getElementById('editDate').value = rec.date;
+        document.getElementById('editNote').value = rec.note || '';
+        document.getElementById('editAmount').value = rec.amount;
+
+        const catSel = document.getElementById('editCategory');
+        catSel.innerHTML = categories.map(c => '<option value="' + c + '">' + c + '</option>').join('');
+        if (!categories.includes(rec.category)) {
+            catSel.innerHTML += '<option value="' + rec.category + '">' + rec.category + '</option>';
+        }
+        catSel.value = rec.category;
+
+        const amtInput = document.getElementById('editAmount');
+        if (rec.isCustomSplit) {
+            amtInput.disabled = true;
+            amtInput.title = '自訂分攤金額紀錄請刪除後重新建立';
+        } else {
+            amtInput.disabled = false;
+            amtInput.title = '';
+        }
+
+        document.getElementById('editModal').style.display = 'flex';
+    }
+
+    function closeEditModal() {
+        document.getElementById('editModal').style.display = 'none';
+    }
+
+    function saveEditRecord() {
+        const recId = document.getElementById('editRecId').value;
+        const rec = records.find(r => r.id === recId);
+        if (!rec) return;
+
+        const newDate = document.getElementById('editDate').value;
+        const newCat = document.getElementById('editCategory').value;
+        const newNote = document.getElementById('editNote').value.trim();
+        const newAmt = Number(document.getElementById('editAmount').value);
+
+        if (!newDate) { alert('請選擇日期！'); return; }
+        if (!newAmt || newAmt <= 0) { alert('請輸入大於 0 的金額！'); return; }
+
+        rec.date = newDate;
+        rec.category = newCat;
+        rec.note = newNote;
+
+        if (!rec.isCustomSplit && newAmt !== rec.amount) {
+            rec.amount = newAmt;
+            const partCount = (rec.participants && rec.participants.length) ? rec.participants.length : 1;
+            rec.perShare = Math.round(newAmt / partCount);
+            (rec.splits || []).forEach(sp => {
+                sp.amount = rec.perShare;
+            });
+        }
+
+        closeEditModal();
+        pushToCloud({ records });
+        renderAll();
     }
     function exportCSV() {
         const dollar = String.fromCharCode(36);

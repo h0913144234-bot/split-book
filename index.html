@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>四人指定分攤記帳本（完整優化版）</title>
+    <title>四人指定分攤記帳本（最終完整版）</title>
     <style>
         :root { --primary: #2563eb; --primary-hover: #1d4ed8; --admin: #7c3aed; --admin-hover: #6d28d9; --bg: #f1f5f9; --card: #ffffff; --text: #1e293b; --muted: #64748b; --border: #e2e8f0; --income: #16a34a; --expense: #dc2626; }
         * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Microsoft JhengHei", sans-serif; }
@@ -59,7 +59,7 @@
         .text-green { color: var(--income); }
         .text-red { color: var(--expense); }
         .detail-list { margin-top: 6px; padding-top: 6px; border-top: 1px dashed rgba(0,0,0,0.1); font-size: 0.82rem; display: flex; flex-direction: column; gap: 4px; }
-        .detail-item { display: flex; justify-content: space-between; }
+        .detail-item { display: flex; justify-content: space-between; align-items: center; }
         .personal-dashboard { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin-bottom: 18px; }
         .personal-card { background: var(--card); border-radius: 12px; padding: 18px; border: 1px solid var(--border); }
         .personal-big-num { font-size: 1.65rem; font-weight: 800; margin: 6px 0 10px 0; }
@@ -103,6 +103,8 @@
         .installment-toggle.all-done { background: #f0fdf4; color: var(--income); border-color: #bbf7d0; }
         .sub-row { background: #f8fafc; }
         .sub-row td { padding-top: 8px; padding-bottom: 8px; font-size: 0.84rem; border-bottom: 1px dashed #cbd5e1; }
+        .dash-sub-items { margin: 4px 0 6px 6px; padding: 5px 8px; border-left: 2px solid rgba(0,0,0,0.14); background: #f8fafc; border-radius: 6px; max-height: 115px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; color: #475569; }
+        .dash-sub-row { display: flex; justify-content: space-between; gap: 8px; }
     </style>
 </head>
 <body>
@@ -310,6 +312,7 @@
     let currentUser = null;
     let selectedSplitIndices = [...MEMBER_INDICES];
     let expandedGroups = new Set();
+    let expandedDashKeys = new Set();
     let checkedOffsetKeys = new Set();
     let isBusy = false;
     let idleTimer = null;
@@ -869,6 +872,12 @@
         renderAll();
     }
 
+    function toggleDashPerson(key) {
+        if (expandedDashKeys.has(key)) expandedDashKeys.delete(key);
+        else expandedDashKeys.add(key);
+        renderAll();
+    }
+
     function toggleSettle(recId, debtorIdx) {
         const rec = records.find(r => r.id === recId);
         if (!rec) return;
@@ -918,7 +927,6 @@
         pushToCloud({ records });
         renderAll();
     }
-
     function renderSplitsHtml(r) {
         if (!r.splits || r.splits.length === 0) return '<span style="color:var(--muted); font-size:0.82rem;">個人消費（無需分攤）</span>';
         return '<div class="split-status-list">' + r.splits.map(sp => {
@@ -929,25 +937,61 @@
             const timeTag = sp.isSettled && sp.settledAt ? (' (' + sp.settledAt + ')') : '';
             const icon = sp.isSettled ? '☑️ ' : '⬜ ';
             return `<div class="split-status-item ${cls} ${roCls}" ${clickAttr}>` +
-                icon + getMemberName(sp.debtor) + ' $' + sp.amount + timeTag +
+                icon + getMemberName(sp.debtor) + ' ' + String.fromCharCode(36) + sp.amount + timeTag +
             '</div>';
         }).join('') + '</div>';
     }
 
     function renderAll() {
+        const dollar = String.fromCharCode(36);
         const paidTotal = Array(4).fill(0);
         const recvMap = [{}, {}, {}, {}];
         const payMap = [{}, {}, {}, {}];
+        const recvItemsMap = [{}, {}, {}, {}];
+        const payItemsMap = [{}, {}, {}, {}];
 
         records.forEach(r => {
             paidTotal[r.payer] = (paidTotal[r.payer] || 0) + r.amount;
+            const instLabel = r.installmentInfo ? (' (第' + r.installmentInfo.current + '/' + r.installmentInfo.total + '期)') : '';
+            const itemDesc = r.date.slice(5) + ' ' + r.category + (r.note ? ('：' + r.note) : '') + instLabel;
+
             (r.splits || []).forEach(sp => {
                 if (!sp.isSettled) {
                     recvMap[r.payer][sp.debtor] = (recvMap[r.payer][sp.debtor] || 0) + sp.amount;
                     payMap[sp.debtor][r.payer] = (payMap[sp.debtor][r.payer] || 0) + sp.amount;
+
+                    if (!recvItemsMap[r.payer][sp.debtor]) recvItemsMap[r.payer][sp.debtor] = [];
+                    recvItemsMap[r.payer][sp.debtor].push({ desc: itemDesc, amount: sp.amount });
+
+                    if (!payItemsMap[sp.debtor][r.payer]) payItemsMap[sp.debtor][r.payer] = [];
+                    payItemsMap[sp.debtor][r.payer].push({ desc: itemDesc, amount: sp.amount });
                 }
             });
         });
+
+        const buildPersonBreakdown = (ownerIdx, typeTag, entries, itemsObj, roleText) => {
+            if (!entries.length) return '';
+            return '<div class="detail-list">' + entries.map(([otherIdx, amt]) => {
+                const subList = itemsObj[otherIdx] || [];
+                const pKey = ownerIdx + '_' + typeTag + '_' + otherIdx;
+                const isOpen = expandedDashKeys.has(pKey);
+                const toggleTag = subList.length
+                    ? (' <span style="font-size:0.74rem; color:var(--primary); background:#eff6ff; padding:1px 6px; border-radius:4px;">' + (isOpen ? '▼ 收合' : '▶ ' + subList.length + '筆') + '</span>')
+                    : '';
+                const subHtml = isOpen && subList.length
+                    ? ('<div class="dash-sub-items">' + subList.map(it =>
+                        '<div class="dash-sub-row"><span>• ' + it.desc + '</span><span>' + dollar + it.amount + '</span></div>'
+                      ).join('') + '</div>')
+                    : '';
+                return '<div>' +
+                    '<div class="detail-item" style="cursor:pointer; padding:2px 0;" onclick="toggleDashPerson(\'' + pKey + '\')">' +
+                        '<span><strong>' + getMemberName(Number(otherIdx)) + '</strong> ' + roleText + toggleTag + '</span>' +
+                        '<strong>' + dollar + amt + '</strong>' +
+                    '</div>' +
+                    subHtml +
+                '</div>';
+            }).join('') + '</div>';
+        };
 
         const dash = document.getElementById('dashboardArea');
         if (currentUser.role === 'admin') {
@@ -956,12 +1000,10 @@
                 const payEntries = Object.entries(payMap[idx]);
                 const recvSum = recvEntries.reduce((acc, [, v]) => acc + v, 0);
                 const paySum = payEntries.reduce((acc, [, v]) => acc + v, 0);
-                const recvHtml = recvEntries.length ? ('<div class="detail-list">' + recvEntries.map(([d, amt]) => '<div class="detail-item"><span>' + getMemberName(Number(d)) + ' 應付</span><strong>$' + amt + '</strong></div>').join('') + '</div>') : '';
-                const payHtml = payEntries.length ? ('<div class="detail-list">' + payEntries.map(([p, amt]) => '<div class="detail-item"><span>應付 ' + getMemberName(Number(p)) + '</span><strong>$' + amt + '</strong></div>').join('') + '</div>') : '';
                 return '<div class="member-card">' +
-                    '<div class="member-card-header"><span class="member-name">👤 ' + getMemberName(idx) + '</span><span style="font-size:0.82rem; color:var(--muted);">累計墊付 $' + paidTotal[idx] + '</span></div>' +
-                    '<div class="box-receive"><div class="box-title text-green"><span>待收款（未結清）</span><span>$' + recvSum + '</span></div>' + recvHtml + '</div>' +
-                    '<div class="box-pay"><div class="box-title text-red"><span>待付款（未結清）</span><span>$' + paySum + '</span></div>' + payHtml + '</div>' +
+                    '<div class="member-card-header"><span class="member-name">👤 ' + getMemberName(idx) + '</span><span style="font-size:0.82rem; color:var(--muted);">累計墊付 ' + dollar + paidTotal[idx] + '</span></div>' +
+                    '<div class="box-receive"><div class="box-title text-green"><span>待收款（未結清）</span><span>' + dollar + recvSum + '</span></div>' + buildPersonBreakdown(idx, 'recv', recvEntries, recvItemsMap[idx], '應付') + '</div>' +
+                    '<div class="box-pay"><div class="box-title text-red"><span>待付款（未結清）</span><span>' + dollar + paySum + '</span></div>' + buildPersonBreakdown(idx, 'pay', payEntries, payItemsMap[idx], '待付給對方') + '</div>' +
                 '</div>';
             }).join('') + '</div>';
         } else {
@@ -970,11 +1012,11 @@
             const payEntries = Object.entries(payMap[idx]);
             const recvSum = recvEntries.reduce((acc, [, v]) => acc + v, 0);
             const paySum = payEntries.reduce((acc, [, v]) => acc + v, 0);
-            const recvHtml = recvEntries.length ? ('<div class="detail-list">' + recvEntries.map(([d, amt]) => '<div class="detail-item"><span>' + getMemberName(Number(d)) + ' 尚未付給我</span><strong>$' + amt + '</strong></div>').join('') + '</div>') : '<div style="font-size:0.85rem; color:var(--muted);">目前無待收款項</div>';
-            const payHtml = payEntries.length ? ('<div class="detail-list">' + payEntries.map(([p, amt]) => '<div class="detail-item"><span>我尚未付給 ' + getMemberName(Number(p)) + '</span><strong>$' + amt + '</strong></div>').join('') + '</div>') : '<div style="font-size:0.85rem; color:var(--muted);">目前無待付款項</div>';
+            const recvHtml = recvEntries.length ? buildPersonBreakdown(idx, 'recv', recvEntries, recvItemsMap[idx], '尚未付給我') : '<div style="font-size:0.85rem; color:var(--muted);">目前無待收款項</div>';
+            const payHtml = payEntries.length ? buildPersonBreakdown(idx, 'pay', payEntries, payItemsMap[idx], '（我尚未付給對方）') : '<div style="font-size:0.85rem; color:var(--muted);">目前無待付款項</div>';
             dash.innerHTML = '<div class="personal-dashboard">' +
-                '<div class="personal-card" style="border-left:4px solid var(--income);"><div style="font-size:0.9rem; font-weight:700; color:var(--income);">💰 我目前待收款總額</div><div class="personal-big-num text-green">$' + recvSum + '</div>' + recvHtml + '</div>' +
-                '<div class="personal-card" style="border-left:4px solid var(--expense);"><div style="font-size:0.9rem; font-weight:700; color:var(--expense);">💸 我目前待付款總額</div><div class="personal-big-num text-red">$' + paySum + '</div>' + payHtml + '</div>' +
+                '<div class="personal-card" style="border-left:4px solid var(--income);"><div style="font-size:0.9rem; font-weight:700; color:var(--income);">💰 我目前待收款總額</div><div class="personal-big-num text-green">' + dollar + recvSum + '</div>' + recvHtml + '</div>' +
+                '<div class="personal-card" style="border-left:4px solid var(--expense);"><div style="font-size:0.9rem; font-weight:700; color:var(--expense);">💸 我目前待付款總額</div><div class="personal-big-num text-red">' + dollar + paySum + '</div>' + payHtml + '</div>' +
             '</div>';
         }
         const onlyUnsettled = document.getElementById('filterUnsettled').checked;
@@ -1005,7 +1047,7 @@
                     const sp = (r.splits || []).find(s => s.debtor === targetDebtor && !s.isSettled);
                     return sum + (sp ? sp.amount : 0);
                 }, 0);
-                sumBadge.textContent = getMemberName(targetDebtor) + ' 未結清總額：$' + unpaidSum;
+                sumBadge.textContent = getMemberName(targetDebtor) + ' 未結清總額：' + dollar + unpaidSum;
                 sumBadge.style.display = 'inline-block';
             } else {
                 sumBadge.style.display = 'none';
@@ -1036,8 +1078,8 @@
             document.getElementById('otherPaidTableBody').innerHTML = buildTableRowsHtml(otherPaidList, '目前尚無他人墊付的消費紀錄');
         }
     }
-
     function buildTableRowsHtml(list, emptyMsg) {
+        const dollar = String.fromCharCode(36);
         if (!list.length) {
             return '<tr><td colspan="9" style="text-align:center; color:var(--muted); padding:24px;">' + emptyMsg + '</td></tr>';
         }
@@ -1069,13 +1111,14 @@
                     '<td><strong>' + getMemberName(r.payer) + '</strong></td>' +
                     '<td>' + r.category + '</td>' +
                     '<td>' + noteText + '</td>' +
-                    '<td><strong>$' + r.amount + '</strong></td>' +
+                    '<td><strong>' + dollar + r.amount + '</strong></td>' +
                     '<td>' + partNames + '</td>' +
-                    '<td>$' + r.perShare + '</td>' +
+                    '<td>' + dollar + r.perShare + '</td>' +
                     '<td>' + renderSplitsHtml(r) + '</td>' +
                     '<td>' + delBtn + '</td>' +
                 '</tr>';
             }
+
             const items = [...row.items].sort((a, b) => (a.installmentInfo?.current || 0) - (b.installmentInfo?.current || 0));
             const first = items.at(0);
             const last = items.at(-1);
@@ -1104,9 +1147,9 @@
                 '<td>' + first.category + '</td>' +
                 '<td>' + (first.note ? '<div>' + first.note + '</div>' : '') +
                     `<button type="button" class="installment-toggle ${allSettled ? 'all-done' : ''}" onclick="toggleGroupExpand('${row.groupKey}')">${toggleText}</button></td>` +
-                '<td><strong>$' + groupSumAmount + '</strong><div style="font-size:0.75rem; color:var(--muted);">每期 $' + first.amount + '</div></td>' +
+                '<td><strong>' + dollar + groupSumAmount + '</strong><div style="font-size:0.75rem; color:var(--muted);">每期 ' + dollar + first.amount + '</div></td>' +
                 '<td>' + partNames + '</td>' +
-                '<td>約 $' + first.perShare + '/期</td>' +
+                '<td>約 ' + dollar + first.perShare + '/期</td>' +
                 '<td>' + statusColHtml + '</td>' +
                 '<td>' + grpDelBtn + '</td>' +
             '</tr>';
@@ -1120,9 +1163,9 @@
                     '<td>' + getMemberName(it.payer) + '</td>' +
                     '<td>' + it.category + '</td>' +
                     '<td><strong>第 ' + it.installmentInfo.current + ' / ' + totalInst + ' 期</strong></td>' +
-                    '<td>$' + it.amount + '</td>' +
+                    '<td>' + dollar + it.amount + '</td>' +
                     '<td>' + partNames + '</td>' +
-                    '<td>$' + it.perShare + '</td>' +
+                    '<td>' + dollar + it.perShare + '</td>' +
                     '<td>' + renderSplitsHtml(it) + '</td>' +
                     '<td>' + subDelBtn + '</td>' +
                 '</tr>';
@@ -1131,13 +1174,13 @@
             return mainHtml + subRowsHtml;
         }).join('');
     }
-
     function exportCSV() {
+        const dollar = String.fromCharCode(36);
         if (!records.length) { alert('目前沒有可匯出的資料！'); return; }
         let csv = '\uFEFF日期,墊付人,分類,備註,期數,總金額,每人應攤,分攤明細與狀態\n';
         records.forEach(r => {
             const inst = r.installmentInfo ? (r.installmentInfo.current + '/' + r.installmentInfo.total + '期') : '單筆';
-            const statusStr = (r.splits || []).map(s => getMemberName(s.debtor) + ':$' + s.amount + '(' + (s.isSettled ? '已付' : '未付') + ')').join(' | ');
+            const statusStr = (r.splits || []).map(s => getMemberName(s.debtor) + ':' + dollar + s.amount + '(' + (s.isSettled ? '已付' : '未付') + ')').join(' | ');
             const cleanNote = (r.note || '').replace(/"/g, '""');
             csv += '"' + r.date + '","' + getMemberName(r.payer) + '","' + r.category + '","' + cleanNote + '","' + inst + '",' + r.amount + ',' + r.perShare + ',"' + statusStr + '"\n';
         });
